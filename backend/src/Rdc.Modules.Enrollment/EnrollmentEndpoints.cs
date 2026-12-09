@@ -199,8 +199,10 @@ internal static class EnrollmentEndpoints
         var keys = (await kms.GetPublicKeysAsync(KeyRef.Tenant(KeyPurpose.CommandSigning, tenantId), ct))
             .Select(k => new SigningKeyDto(k.KeyId, k.Algorithm, k.PublicKeySpkiBase64, k.NotBefore, k.NotAfter)).ToList();
         var caPem = (await ca.TenantCaAsync(tenantId, tenants, ct)).ExportCertificatePem();
+        var updateKeys = (await kms.GetPublicKeysAsync(KeyPurpose.UpdateSigning, ct))
+            .Select(k => new SigningKeyDto(k.KeyId, k.Algorithm, k.PublicKeySpkiBase64, k.NotBefore, k.NotAfter)).ToList();
         return new EnrollResponse(deviceId, e.Id, cert.ExportCertificatePem(), caPem, e.CertNotAfter, keys,
-            new HeartbeatConfigDto(hb.EffectiveIntervalSeconds, hb.JitterPercent));
+            new HeartbeatConfigDto(hb.EffectiveIntervalSeconds, hb.JitterPercent), updateKeys);
     }
 
     internal static string Normalise(string? serial) => (serial ?? "").Trim().ToUpperInvariant();
@@ -216,6 +218,17 @@ internal static class EnrollmentEndpoints
 
 internal sealed class DeviceIdentityService(RdcDbContext db, DeviceCa ca, ITenants tenants, TenantContext tenant, TimeProvider clock) : IDeviceIdentityService
 {
+    public async Task<Guid?> RevokeAsync(Guid deviceId, string reason, CancellationToken ct = default)
+    {
+        var e = await db.Set<Enrollment>().FirstOrDefaultAsync(x => x.DeviceId == deviceId && x.Status == EnrollmentStatus.Active, ct);
+        if (e is null) return null;
+        e.Status = EnrollmentStatus.Revoked;
+        e.RevokedAt = clock.GetUtcNow();
+        e.RevokeReason = reason.Length <= 200 ? reason : reason[..200];
+        await db.SaveChangesAsync(ct);
+        return e.Id;
+    }
+
     /// <summary>The tenant comes from the certificate (verified chain through that tenant's intermediate); the enrollment is then read under it.</summary>
     public async Task<(DeviceIdentity? Identity, string? Reason)> ResolveAsync(X509Certificate2 cert, CancellationToken ct = default)
     {

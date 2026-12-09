@@ -5,16 +5,69 @@
   "description": "What the agent refused or noticed. Details are codes and identifiers only, never user data. signature = device key over JCS of every other field.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["event_id", "device_id", "type", "occurred_at", "signature"],
+  "required": [
+    "event_id",
+    "device_id",
+    "type",
+    "occurred_at",
+    "signature"
+  ],
   "properties": {
-    "event_id": { "type": "string", "format": "uuid" },
-    "device_id": { "type": "string", "format": "uuid" },
-    "type": { "enum": ["signature_mismatch", "replay_rejected", "wrong_device_rejected", "expired_rejected", "clock_skew",
-                       "unknown_type_rejected", "stale_policy_rejected", "service_unhealthy", "update_failed"] },
-    "occurred_at": { "type": "string", "format": "date-time" },
-    "command_id": { "type": ["string", "null"], "format": "uuid" },
-    "key_id": { "type": ["string", "null"], "maxLength": 100 },
-    "reason": { "type": ["string", "null"], "maxLength": 200 },
-    "signature": { "type": "string", "maxLength": 1024 }
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "enum": [
+        "signature_mismatch",
+        "replay_rejected",
+        "wrong_device_rejected",
+        "expired_rejected",
+        "clock_skew",
+        "unknown_type_rejected",
+        "stale_policy_rejected",
+        "service_unhealthy",
+        "update_failed",
+        "service_stopped",
+        "agent_uninstalled",
+        "watchdog_restart",
+        "safe_mode_boot",
+        "update_rolled_back"
+      ]
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "command_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "key_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 100
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200,
+      "description": "Codes only (e.g. scm_stop, watchdog_started_service, update 1.2.0 → 1.1.0). Never user data."
+    },
+    "signature": {
+      "type": "string",
+      "maxLength": 1024
+    }
   }
 }

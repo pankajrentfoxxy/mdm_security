@@ -9,7 +9,8 @@ namespace Rdc.Agent.Core;
 /// </summary>
 public sealed record AgentState(
     Guid DeviceId, Guid EnrollmentId, string KeyName, KeyProtection KeyProtection, string CertThumbprint, DateTimeOffset CertNotAfter,
-    string CaCertificatePem, IReadOnlyList<SigningKey> CommandSigningKeys, int IntervalSeconds, int JitterPercent, int? PolicyVersion = null)
+    string CaCertificatePem, IReadOnlyList<SigningKey> CommandSigningKeys, int IntervalSeconds, int JitterPercent, int? PolicyVersion = null,
+    IReadOnlyList<SigningKey>? UpdateSigningKeys = null)
 {
     public static AgentState? Load(string path) =>
         File.Exists(path) ? JsonSerializer.Deserialize<AgentState>(File.ReadAllText(path), Wire.Json) : null;

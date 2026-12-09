@@ -195,6 +195,14 @@ internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, Time
         return rows.ToDictionary(r => r.DeviceId, r => (r.State, r.CreatedAt));
     }
 
+    public async Task<int> CancelOpenAsync(Guid deviceId, string reason, CancellationToken ct = default)
+    {
+        CommandState[] open = [CommandState.AwaitingApproval, CommandState.Approved, CommandState.Queued];
+        var cmds = await db.Set<Command>().Where(c => c.DeviceId == deviceId && open.Contains(c.State)).ToListAsync(ct);
+        foreach (var c in cmds) await machine.MoveAsync(c, CommandState.Cancelled, reason, ct);
+        return cmds.Count;
+    }
+
     public Task<bool> HasPendingAsync(Guid deviceId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();

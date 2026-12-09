@@ -146,6 +146,43 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/update-settings':
+    put:
+      tags:
+        - Devices
+      summary: 'Update ring (canary, pilot, broad) and an optional pinned agent version for one device.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdateSettingsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceUpdateSettingsDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/fleet/summary:
     get:
       tags:
@@ -314,7 +351,7 @@ paths:
     post:
       tags:
         - Agent
-      summary: Allow-listed inventory snapshot; stored only when it changed.
+      summary: Allow-listed inventory snapshot (v1 or v2); stored only when it changed.
       requestBody:
         content:
           application/json:
@@ -447,6 +484,14 @@ paths:
             type: string
             format: uuid
         - name: type
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: severity
           in: query
           schema:
             type: string
@@ -1080,6 +1125,510 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChainStatusDto'
+  '/v1/devices/{id}/return':
+    post:
+      tags:
+        - Devices
+      summary: Record a dispatched device as back in the warehouse (tenants without an ERP feed).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetailRef'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/reimage':
+    post:
+      tags:
+        - Devices
+      summary: 'Start a reimage: revokes the certificate and cancels open commands. Re-enroll afterwards with a new token.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LifecycleActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceDetailRef'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/decommission':
+    get:
+      tags:
+        - Devices
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecommissionDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    post:
+      tags:
+        - Devices
+      summary: Record sanitisation and ask for independent verification.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestDecommissionRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecommissionDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/decommission/verify':
+    post:
+      tags:
+        - Devices
+      summary: A different person verifies (or sends back) the decommission. Approval revokes the certificate for good.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyDecommissionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecommissionDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/agent-releases:
+    get:
+      tags:
+        - Platform
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentReleaseDto'
+    post:
+      tags:
+        - Platform
+      summary: 'Upload an agent MSI (application/octet-stream, ?version=). Signs its manifest and starts it in the canary ring.'
+      parameters:
+        - name: version
+          in: query
+          schema:
+            type: string
+        - name: notes
+          in: query
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentReleaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/agent-releases/{id}/promote':
+    post:
+      tags:
+        - Platform
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PromoteReleaseRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentReleaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/agent-releases/{id}/pause':
+    post:
+      tags:
+        - Platform
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentReleaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/agent-releases/{id}/resume':
+    post:
+      tags:
+        - Platform
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentReleaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/agent-releases/{id}/kill':
+    post:
+      tags:
+        - Platform
+      summary: Withdraw a release for good. Devices that already run it are offered the previous good release (signed rollback).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentReleaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/agent-releases/halt:
+    post:
+      tags:
+        - Platform
+      summary: 'Fleet kill switch: pauses every active release. Nothing is offered until a release is resumed.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HaltResultDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/update:
+    get:
+      tags:
+        - Agent
+      summary: 'The signed manifest to install next, or 204. The agent verifies it with keys pinned at enrollment.'
+      parameters:
+        - name: current_version
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdateOfferDto'
+        '204':
+          description: No Content
+  '/v1/agents/update/{releaseId}/package':
+    get:
+      tags:
+        - Agent
+      parameters:
+        - name: releaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/update/report:
+    post:
+      tags:
+        - Agent
+      summary: 'Outcome of an install: installed, failed or rolled_back. Failures raise an alert; 3 pause the release.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReportRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/devices:
     post:
       tags:
@@ -1292,6 +1841,74 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssignmentDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/components':
+    get:
+      tags:
+        - Devices
+      summary: 'Component baseline, latest reported components and the difference between them.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceComponentsDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/components/baseline':
+    post:
+      tags:
+        - Devices
+      summary: Accept the latest reported components as the new baseline (after a legitimate repair). Audited; the open alert stays for review.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptBaselineRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceComponentsDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Not Found
           content:
@@ -2166,6 +2783,86 @@ paths:
           content:
             application/json:
               schema: { }
+  '/v1/security-events/{id}/acknowledge':
+    post:
+      tags:
+        - Security
+      summary: Take ownership of an open alert.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEventDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/security-events/{id}/resolve':
+    post:
+      tags:
+        - Security
+      summary: Close an alert with a note (what was found / done).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecurityEventDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/recovery-cases:
     get:
       tags:
@@ -2564,6 +3261,15 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
 components:
   schemas:
+    AcceptBaselineRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type:
+            - 'null'
+            - string
     AgentCommandsResponse:
       required:
         - commands
@@ -2573,6 +3279,59 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/JsonObject'
+    AgentReleaseDto:
+      required:
+        - id
+        - version
+        - sha256
+        - size_bytes
+        - ring
+        - status
+        - failure_count
+        - notes
+        - created_by
+        - created_at
+        - has_rollback
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: string
+        sha256:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        ring:
+          type: string
+        status:
+          type: string
+        failure_count:
+          type: integer
+          format: int32
+        notes:
+          type:
+            - 'null'
+            - string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        has_rollback:
+          type: boolean
+    AlertActionRequest:
+      required:
+        - note
+      type: object
+      properties:
+        note:
+          type:
+            - 'null'
+            - string
     ApprovalDto:
       required:
         - approver_id
@@ -3010,6 +3769,46 @@ components:
         at:
           type: string
           format: date-time
+    ComponentBaselineDto:
+      required:
+        - source
+        - set_at
+        - set_by
+        - reason
+        - components
+      type: object
+      properties:
+        source:
+          type: string
+        set_at:
+          type: string
+          format: date-time
+        set_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        reason:
+          type:
+            - 'null'
+            - string
+        components:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+    ComponentChangeDto:
+      required:
+        - class
+        - change
+        - component
+      type: object
+      properties:
+        class:
+          type: string
+        change:
+          type: string
+        component:
+          type: string
     ContractDto:
       required:
         - id
@@ -3358,6 +4157,93 @@ components:
           type: boolean
         reason:
           type: string
+    DecommissionDto:
+      required:
+        - id
+        - device_id
+        - status
+        - reason
+        - sanitisation_method
+        - sanitisation_evidence_ref
+        - performed_by
+        - requested_at
+        - verified_by
+        - completed_at
+        - verifier_note
+        - certificate_revoked_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        reason:
+          type: string
+        sanitisation_method:
+          type: string
+        sanitisation_evidence_ref:
+          type:
+            - 'null'
+            - string
+        performed_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        verified_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        completed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        verifier_note:
+          type:
+            - 'null'
+            - string
+        certificate_revoked_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    DeviceComponentsDto:
+      required:
+        - baseline
+        - reported_at
+        - current
+        - posture
+        - changes
+      type: object
+      properties:
+        baseline:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/ComponentBaselineDto'
+        reported_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        current:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+        posture:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentChangeDto'
     DeviceDetailDto:
       required:
         - id
@@ -3442,6 +4328,17 @@ components:
         as_of:
           type: string
           format: date-time
+    DeviceDetailRef:
+      required:
+        - id
+        - lifecycle_state
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        lifecycle_state:
+          type: string
     DeviceListItemDto:
       required:
         - id
@@ -3487,6 +4384,30 @@ components:
         created_at:
           type: string
           format: date-time
+    DeviceUpdateSettingsDto:
+      required:
+        - ring
+        - pinned_version
+      type: object
+      properties:
+        ring:
+          type: string
+        pinned_version:
+          type:
+            - 'null'
+            - string
+    DeviceUpdateSettingsRequest:
+      required:
+        - ring
+        - pinned_version
+      type: object
+      properties:
+        ring:
+          type: string
+        pinned_version:
+          type:
+            - 'null'
+            - string
     EnrollRequest:
       required:
         - enrollment_token
@@ -3543,6 +4464,12 @@ components:
             $ref: '#/components/schemas/SigningKeyDto'
         heartbeat:
           $ref: '#/components/schemas/HeartbeatConfigDto'
+        update_signing_keys:
+          type:
+            - 'null'
+            - array
+          items:
+            $ref: '#/components/schemas/SigningKeyDto'
     EnrollmentDto:
       required:
         - id
@@ -3836,6 +4763,14 @@ components:
             - 'null'
             - string
           format: date-time
+    HaltResultDto:
+      required:
+        - paused_releases
+      type: object
+      properties:
+        paused_releases:
+          type: integer
+          format: int32
     HardwareRevisionDto:
       required:
         - id
@@ -3996,6 +4931,13 @@ components:
           format: int32
         os_supported:
           type: boolean
+    LifecycleActionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
     LoginRequest:
       required:
         - organisation
@@ -4415,6 +5357,13 @@ components:
           type:
             - 'null'
             - string
+    PromoteReleaseRequest:
+      required:
+        - ring
+      type: object
+      properties:
+        ring:
+          type: string
     QcQueueItemDto:
       required:
         - device_id
@@ -4626,6 +5575,13 @@ components:
           type:
             - 'null'
             - string
+    ReleaseActionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
     RenewCertificateRequest:
       required:
         - csr_pem
@@ -4637,6 +5593,21 @@ components:
         key_protection:
           type: string
       additionalProperties: false
+    RequestDecommissionRequest:
+      required:
+        - reason
+        - sanitisation_method
+        - sanitisation_evidence_ref
+      type: object
+      properties:
+        reason:
+          type: string
+        sanitisation_method:
+          type: string
+        sanitisation_evidence_ref:
+          type:
+            - 'null'
+            - string
     RequestSupportGrantRequest:
       required:
         - target_tenant_id
@@ -4711,6 +5682,11 @@ components:
         - signature_valid
         - status
         - created_at
+        - acknowledged_by
+        - acknowledged_at
+        - resolved_by
+        - resolved_at
+        - resolution_note
       type: object
       properties:
         id:
@@ -4740,6 +5716,30 @@ components:
         created_at:
           type: string
           format: date-time
+        acknowledged_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        acknowledged_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        resolved_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        resolved_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        resolution_note:
+          type:
+            - 'null'
+            - string
     SerialConflictDto:
       required:
         - serial_number
@@ -4950,6 +5950,10 @@ components:
             - 'null'
             - integer
           format: int64
+        offline_alert_days:
+          type: integer
+          format: int32
+          default: 3
     UpdateDeviceRequest:
       required:
         - manufacturer
@@ -4985,6 +5989,16 @@ components:
           type: string
         reason:
           type: string
+    UpdateOfferDto:
+      required:
+        - manifest
+        - package_path
+      type: object
+      properties:
+        manifest:
+          $ref: '#/components/schemas/JsonObject'
+        package_path:
+          type: string
     UpdatePolicyRequest:
       required:
         - settings
@@ -4998,6 +6012,27 @@ components:
           type: string
         reason:
           type: string
+    UpdateReportRequest:
+      required:
+        - release_id
+        - outcome
+        - from_version
+        - detail
+      type: object
+      properties:
+        release_id:
+          type: string
+          format: uuid
+        outcome:
+          type: string
+        from_version:
+          type:
+            - 'null'
+            - string
+        detail:
+          type:
+            - 'null'
+            - string
     UpdateTenantSettingsRequest:
       required:
         - display_name
@@ -5013,6 +6048,11 @@ components:
             - string
         reason:
           type: string
+        offline_alert_days:
+          type:
+            - 'null'
+            - integer
+          format: int32
     UserDto:
       required:
         - id
@@ -5044,11 +6084,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RoleAssignmentDto'
+    VerifyDecommissionRequest:
+      required:
+        - approve
+        - note
+      type: object
+      properties:
+        approve:
+          type: boolean
+        note:
+          type: string
 tags:
   - name: Identity
   - name: Platform
-  - name: Fleet
   - name: Devices
+  - name: Fleet
   - name: Enrollment
   - name: Agent
   - name: Commands

@@ -376,6 +376,82 @@ namespace Rdc.Api.Migrations
                     b.ToTable("command_transitions", (string)null);
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Devices.AgentRelease", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("FailureCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("failure_count");
+
+                    b.Property<string>("Manifest")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("manifest");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("object_key");
+
+                    b.Property<string>("Ring")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ring");
+
+                    b.Property<string>("RollbackManifest")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rollback_manifest");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_releases");
+
+                    b.HasIndex("Version")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_releases_version");
+
+                    b.ToTable("agent_releases", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_agent_releases_ring", "ring IN ('canary','pilot','broad')");
+
+                            t.HasCheckConstraint("ck_agent_releases_status", "status IN ('active','paused','killed')");
+                        });
+                });
+
             modelBuilder.Entity("Rdc.Modules.Devices.Assignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -458,6 +534,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("reason");
 
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
                     b.Property<string>("SanitisationEvidenceRef")
                         .HasColumnType("text")
                         .HasColumnName("sanitisation_evidence_ref");
@@ -467,6 +547,11 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("sanitisation_method");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -474,6 +559,10 @@ namespace Rdc.Api.Migrations
                     b.Property<Guid?>("VerifiedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("verified_by");
+
+                    b.Property<string>("VerifierNote")
+                        .HasColumnType("text")
+                        .HasColumnName("verifier_note");
 
                     b.HasKey("Id")
                         .HasName("pk_decommission_records");
@@ -534,6 +623,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("model");
 
+                    b.Property<string>("PinnedAgentVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("pinned_agent_version");
+
                     b.Property<string>("Presence")
                         .IsRequired()
                         .HasColumnType("text")
@@ -564,6 +657,13 @@ namespace Rdc.Api.Migrations
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
+
+                    b.Property<string>("UpdateRing")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("broad")
+                        .HasColumnName("update_ring");
 
                     b.HasKey("Id")
                         .HasName("pk_devices");
@@ -1803,6 +1903,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<Guid?>("AcknowledgedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("acknowledged_by");
+
                     b.Property<Guid?>("AgentEventId")
                         .HasColumnType("uuid")
                         .HasColumnName("agent_event_id");
@@ -1819,6 +1927,18 @@ namespace Rdc.Api.Migrations
                     b.Property<Guid?>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasColumnType("text")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid?>("ResolvedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolved_by");
 
                     b.Property<string>("Severity")
                         .IsRequired()
@@ -1862,6 +1982,57 @@ namespace Rdc.Api.Migrations
                         .HasDatabaseName("ix_security_events_status_type");
 
                     b.ToTable("security_events", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Telemetry.ComponentBaseline", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Components")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("components");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("LastAlertHash")
+                        .HasColumnType("text")
+                        .HasColumnName("last_alert_hash");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("set_at");
+
+                    b.Property<Guid?>("SetBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("set_by");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_component_baselines");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ix_component_baselines_device_id")
+                        .IsUnique()
+                        .HasDatabaseName("ix_component_baselines_device_id");
+
+                    b.ToTable("component_baselines", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Modules.Telemetry.Heartbeat", b =>
@@ -2071,6 +2242,10 @@ namespace Rdc.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("legal_name");
+
+                    b.Property<int>("OfflineAlertDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("offline_alert_days");
 
                     b.Property<string>("Plan")
                         .IsRequired()

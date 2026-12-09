@@ -98,6 +98,7 @@ public static class RdcHost
 
         var auth = config.GetSection("Auth").Get<AdminAuthOptions>() ?? new AdminAuthOptions();
         s.Configure<AdminAuthOptions>(config.GetSection("Auth"));
+        s.Configure<Rdc.Api.Auth.RateLimitOptions>(config.GetSection("RateLimits"));
         TokenSchemes.Add(s, auth, config);
         s.AddAuthorization();
 
@@ -135,6 +136,7 @@ public static class RdcHost
         app.UseMiddleware<AgentAuthMiddleware>();
         app.UseAuthentication();
         app.UseMiddleware<AdminAuthorizationMiddleware>();
+        app.UseMiddleware<Rdc.Api.Auth.RateLimitMiddleware>();
         app.UseMiddleware<IdempotencyMiddleware>();
 
         app.MapGet("/healthz", () => TypedResults.Ok(new { status = "ok" })).PublicEndpoint().ExcludeFromDescription();

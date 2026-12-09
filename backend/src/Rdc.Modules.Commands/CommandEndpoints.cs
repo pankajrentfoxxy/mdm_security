@@ -91,7 +91,28 @@ internal static class CommandEndpoints
         ["text"] = n.Text, ["support_contact"] = n.SupportContact,
     }.ToJsonString();
 
+    /// <summary>S21: this many sensitive or destructive requests by one person within an hour raise a critical mass_action alert.</summary>
+    internal const int MassActionThreshold = 10;
+
     private static async Task<IResult> Request(Guid id, CreateCommandRequest req, RdcDbContext db, ActorContext actor, CommandMachine machine,
+        IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, ISecurityEvents security,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var result = await RequestCoreAsync(id, req, db, actor, machine, devices, customers, policies, notices, outbox, clock, ct);
+        if (actor.UserId is { } user)
+        {
+            var since = clock.GetUtcNow().AddHours(-1);
+            var n = await db.Set<Command>().CountAsync(c => c.RequestedBy == user && c.Sensitivity != Sensitivity.Standard && c.CreatedAt >= since, ct);
+            if (n >= MassActionThreshold)
+                await security.RaiseOnceAsync("mass_action", null, new JsonObject
+                {
+                    ["actor_id"] = user.ToString(), ["sensitive_requests_last_hour"] = n, ["threshold"] = MassActionThreshold,
+                }, $"mass_action:{user}", TimeSpan.FromHours(1), ct);
+        }
+        return result;
+    }
+
+    private static async Task<IResult> RequestCoreAsync(Guid id, CreateCommandRequest req, RdcDbContext db, ActorContext actor, CommandMachine machine,
         IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, TimeProvider clock, CancellationToken ct)
     {
         var type = req.Type?.Trim() ?? "";

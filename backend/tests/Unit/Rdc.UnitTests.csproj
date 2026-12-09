@@ -12,5 +12,7 @@
     <ProjectReference Include="..\..\src\Rdc.Platform\Rdc.Platform.csproj" />
     <ProjectReference Include="..\..\src\Rdc.Modules.Audit\Rdc.Modules.Audit.csproj" />
     <ProjectReference Include="..\..\src\Rdc.Modules.Notices\Rdc.Modules.Notices.csproj" />
+    <ProjectReference Include="..\..\src\Rdc.Modules.Devices\Rdc.Modules.Devices.csproj" />
+    <ProjectReference Include="..\..\src\Rdc.Modules.Telemetry\Rdc.Modules.Telemetry.csproj" />
   </ItemGroup>
 </Project>

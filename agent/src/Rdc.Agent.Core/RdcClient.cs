@@ -35,6 +35,26 @@ public sealed class RdcClient(HttpClient http)
 
     public Task<JsonElement> SecurityEventAsync(JsonObject ev, CancellationToken ct) => PostAsync<JsonElement>("v1/security-events", ev, ct);
 
+    /// <summary>Null when nothing is offered (204).</summary>
+    public async Task<UpdateOffer?> UpdateOfferAsync(string currentVersion, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync($"v1/agents/update?current_version={Uri.EscapeDataString(currentVersion)}", ct);
+        return resp.StatusCode == System.Net.HttpStatusCode.NoContent ? null : await ReadAsync<UpdateOffer>(resp, ct);
+    }
+
+    public async Task<byte[]> DownloadAsync(string path, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync(path, ct);
+        if (!resp.IsSuccessStatusCode) await ReadAsync<JsonElement>(resp, ct); // throws RdcApiException
+        return await resp.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public async Task UpdateReportAsync(UpdateReport report, CancellationToken ct)
+    {
+        using var resp = await http.PostAsJsonAsync("v1/agents/update/report", report, Wire.Json, ct);
+        if (!resp.IsSuccessStatusCode) await ReadAsync<JsonElement>(resp, ct);
+    }
+
     private async Task<T> PostAsync<T>(string path, object body, CancellationToken ct)
     {
         using var resp = await http.PostAsJsonAsync(path, body, Wire.Json, ct);

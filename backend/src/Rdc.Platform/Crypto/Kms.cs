@@ -23,6 +23,8 @@ public enum KeyPurpose
     UnlockRoot,
     /// <summary>Per tenant (or platform), symmetric: wraps stored secrets such as TOTP seeds and, later, BIOS passwords.</summary>
     SecretWrap,
+    /// <summary>Platform (M2, ADR-0019): signs agent update manifests. Agents receive its public keys at enrollment.</summary>
+    UpdateSigning,
 }
 
 /// <summary>A KMS key: purpose plus owner tenant. <c>TenantId == null</c> means a platform key.</summary>

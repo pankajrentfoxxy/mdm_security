@@ -28,7 +28,7 @@ internal static partial class Collectors
             health, policyVersion, clock.GetUtcNow());
     }
 
-    public static InventoryPayload Inventory()
+    public static InventoryPayload Inventory(Guid deviceId)
     {
         var bios = First("SELECT SerialNumber, Manufacturer, SMBIOSBIOSVersion FROM Win32_BIOS");
         var cs = First("SELECT Manufacturer, Model, PartOfDomain, TotalPhysicalMemory, UserName FROM Win32_ComputerSystem");
@@ -41,8 +41,111 @@ internal static partial class Collectors
             Trunc(Str(bios, "Manufacturer"), 100), Trunc(Str(bios, "SMBIOSBIOSVersion"), 100), OsEdition(), OsBuild(),
             Tpm(), SecureBoot(), Trunc(Str(cpu, "Name"), 200), (long?)Num(cs, "TotalPhysicalMemory"), disks, BitLocker(),
             cs?["PartOfDomain"] is true, EntraJoined(), MdmEnrolled(),
-            UserLoggedOn: !string.IsNullOrEmpty(Str(cs, "UserName"))); // presence only; the name is never sent
+            UserLoggedOn: !string.IsNullOrEmpty(Str(cs, "UserName")), // presence only; the name is never sent
+            ComponentList(deviceId), PostureNow(Str(cs, "UserName")));
     }
+
+    // ---------- Components (ADR-0018): identifiers for change detection, read-only ----------
+
+    private static Components ComponentList(Guid deviceId) => new(Safe(DiskComponents, []), Safe(MemoryComponents, []), Safe(BatteryComponents, []),
+        Safe(BaseboardInfo, null), Safe(() => NicIds(deviceId), []));
+
+    private static T Safe<T>(Func<T> read, T fallback)
+    {
+        try { return read(); }
+        // A collector that fails reports "unknown"/empty; it must never stop the heartbeat or the rest of the inventory.
+        catch (Exception e) when (e is not OutOfMemoryException) { return fallback; }
+    }
+
+    private static List<DiskComponent> DiskComponents() =>
+        All("SELECT SerialNumber, FriendlyName, Size, BusType, HealthStatus FROM MSFT_PhysicalDisk", @"root\Microsoft\Windows\Storage")
+            .Where(d => Num(d, "BusType") is not 7) // USB sticks and external drives are not components
+            .Select(d => new DiskComponent(Components.CleanSerial(Str(d, "SerialNumber")), Trunc(Str(d, "FriendlyName"), 100), (long)(Num(d, "Size") ?? 0),
+                Num(d, "BusType") switch { 17 => DiskBus.Nvme, 11 => DiskBus.Sata, 10 => DiskBus.Sas, _ => DiskBus.Other },
+                Num(d, "HealthStatus") switch { 0 => ComponentHealth.Healthy, 1 => ComponentHealth.Warning, 2 => ComponentHealth.Unhealthy, _ => ComponentHealth.Unknown }))
+            .Take(16).ToList();
+
+    private static List<MemoryComponent> MemoryComponents() =>
+        All("SELECT SerialNumber, DeviceLocator, Capacity, Manufacturer, PartNumber FROM Win32_PhysicalMemory")
+            .Select(m => new MemoryComponent(Components.CleanSerial(Str(m, "SerialNumber")), Trunc(Str(m, "DeviceLocator"), 64), (long)(Num(m, "Capacity") ?? 0),
+                Trunc(Str(m, "Manufacturer"), 64), Trunc(Str(m, "PartNumber"), 64)))
+            .Take(32).ToList();
+
+    /// <summary>root\wmi battery classes (ACPI). Desktops have none; an empty list is normal.</summary>
+    private static List<BatteryComponent> BatteryComponents()
+    {
+        var stat = All("SELECT InstanceName, SerialNumber, DesignedCapacity FROM BatteryStaticData", @"root\wmi");
+        var full = All("SELECT InstanceName, FullChargedCapacity FROM BatteryFullChargedCapacity", @"root\wmi").ToDictionary(b => Str(b, "InstanceName") ?? "", b => Num(b, "FullChargedCapacity"));
+        var cycles = Safe(() => All("SELECT InstanceName, CycleCount FROM BatteryCycleCount", @"root\wmi").ToDictionary(b => Str(b, "InstanceName") ?? "", b => Num(b, "CycleCount")), []);
+        return stat.Select(b =>
+        {
+            var name = Str(b, "InstanceName") ?? "";
+            return new BatteryComponent(Components.CleanSerial(Str(b, "SerialNumber")), (int?)Num(b, "DesignedCapacity"),
+                (int?)full.GetValueOrDefault(name), cycles.GetValueOrDefault(name) is { } c and > 0 ? (int)c : null);
+        }).Take(4).ToList();
+    }
+
+    private static Baseboard? BaseboardInfo()
+    {
+        var b = First("SELECT Manufacturer, Product, SerialNumber FROM Win32_BaseBoard");
+        return b is null ? null : new Baseboard(Trunc(Str(b, "Manufacturer"), 100), Trunc(Str(b, "Product"), 100), Components.CleanSerial(Str(b, "SerialNumber")));
+    }
+
+    /// <summary>Built-in (PCI) physical adapters only, as keyed hashes. USB dongles and virtual adapters are ignored.</summary>
+    private static List<string> NicIds(Guid deviceId) =>
+        All("SELECT MACAddress, PNPDeviceID FROM Win32_NetworkAdapter WHERE PhysicalAdapter = TRUE")
+            .Where(n => Str(n, "PNPDeviceID")?.StartsWith(@"PCI\", StringComparison.OrdinalIgnoreCase) == true && Str(n, "MACAddress") is not null)
+            .Select(n => Components.NicId(deviceId, Str(n, "MACAddress")!)).Distinct().Order(StringComparer.Ordinal).Take(8).ToList();
+
+    // ---------- Posture (read-only) ----------
+
+    private static Posture PostureNow(string? signedInUser) => new(
+        Safe(Defender, Toggle.Unknown), Safe(Firewall, Toggle.Unknown), Safe(LastUpdate, null),
+        signedInUser is null ? null : Safe(() => LocalAdmin.IsMember(signedInUser), null), Safe(LastBoot, null), SafeModeBoot());
+
+    private static Toggle Defender()
+    {
+        var s = First("SELECT RealTimeProtectionEnabled FROM MSFT_MpComputerStatus", @"root\Microsoft\Windows\Defender");
+        return s?["RealTimeProtectionEnabled"] switch { true => Toggle.On, false => Toggle.Off, _ => Toggle.Unknown };
+    }
+
+    /// <summary>On only when every profile (domain, private, public) is enabled. Group Policy values win over local ones.</summary>
+    private static Toggle Firewall()
+    {
+        bool? Enabled(string profile)
+        {
+            using var gpo = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Policies\Microsoft\WindowsFirewall\{profile}");
+            if (gpo?.GetValue("EnableFirewall") is int g) return g == 1;
+            var local = profile switch { "DomainProfile" => "DomainProfile", "PrivateProfile" => "StandardProfile", _ => "PublicProfile" };
+            using var k = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\{local}");
+            return k?.GetValue("EnableFirewall") is int v ? v == 1 : null;
+        }
+        var all = new[] { "DomainProfile", "PrivateProfile", "PublicProfile" }.Select(Enabled).ToList();
+        return all.Any(x => x is null) ? Toggle.Unknown : all.All(x => x == true) ? Toggle.On : Toggle.Off;
+    }
+
+    private static DateTimeOffset? LastUpdate()
+    {
+        var dates = All("SELECT InstalledOn FROM Win32_QuickFixEngineering")
+            // InstalledOn is "M/d/yyyy" regardless of the display language (invariant globalization: no culture lookups).
+            .Select(q => DateTime.TryParseExact(Str(q, "InstalledOn"), ["M/d/yyyy", "MM/dd/yyyy", "yyyyMMdd"], System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeLocal, out var d) ? d : (DateTime?)null)
+            .Where(d => d is not null).ToList();
+        return dates.Count == 0 ? null : new DateTimeOffset(dates.Max()!.Value).ToUniversalTime();
+    }
+
+    private static DateTimeOffset? LastBoot()
+    {
+        var s = Str(First("SELECT LastBootUpTime FROM Win32_OperatingSystem"), "LastBootUpTime");
+        return s is null ? null : new DateTimeOffset(ManagementDateTimeConverter.ToDateTime(s)).ToUniversalTime();
+    }
+
+    /// <summary>SM_CLEANBOOT: 0 normal, 1 Safe Mode, 2 Safe Mode with networking.</summary>
+    public static bool SafeModeBoot() => GetSystemMetrics(67) != 0;
+
+    [LibraryImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int GetSystemMetrics(int index);
 
     // ---------- OS ----------
 

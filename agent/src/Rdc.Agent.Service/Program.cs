@@ -12,15 +12,22 @@ if (args.Contains("--collect"))
     Console.WriteLine(JsonSerializer.Serialize(new
     {
         heartbeat = Collectors.Heartbeat(ServiceHealth.Healthy, null, TimeProvider.System),
-        inventory = Collectors.Inventory(),
+        inventory = Collectors.Inventory(Guid.Empty),
         key_protection_available = DeviceKey.TpmAvailable() ? "tpm" : "software_dpapi",
     }, new JsonSerializerOptions(Wire.Json) { WriteIndented = true }));
     return 0;
 }
 
 var settings = AgentSettings.From(args);
+//   RdcAgent.exe --watchdog           scheduled task (SYSTEM, every 5 min): restart the service if it was stopped
+//   RdcAgent.exe --report-uninstall   MSI custom action on removal: report agent_uninstalled, remove the watchdog task
+if (args.Contains("--watchdog")) return Tamper.RunWatchdog(settings);
+if (args.Contains("--report-uninstall")) return await Tamper.ReportUninstallAsync(settings);
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = AgentConfig.ServiceName);
+if (Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+    builder.Services.AddSingleton<IHostLifetime, RdcServiceLifetime>(); // records SCM stops (not shutdowns) as tamper
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<AgentWorker>();

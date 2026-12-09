@@ -85,7 +85,7 @@ public sealed record SigningKeyDto(string KeyId, string Algorithm, string Public
 public sealed record HeartbeatConfigDto(int IntervalSeconds, int JitterPercent);
 
 public sealed record EnrollResponse(Guid DeviceId, Guid EnrollmentId, string CertificatePem, string CaCertificatePem, DateTimeOffset CertNotAfter,
-    IReadOnlyList<SigningKeyDto> CommandSigningKeys, HeartbeatConfigDto Heartbeat);
+    IReadOnlyList<SigningKeyDto> CommandSigningKeys, HeartbeatConfigDto Heartbeat, IReadOnlyList<SigningKeyDto>? UpdateSigningKeys = null);
 
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record RenewCertificateRequest(string CsrPem, string KeyProtection);
@@ -97,7 +97,38 @@ public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercen
 // ---------- Security events ----------
 
 public sealed record SecurityEventDto(Guid Id, Guid? DeviceId, string Type, string Severity, string Source, JsonNode? Details,
-    bool? SignatureValid, string Status, DateTimeOffset CreatedAt);
+    bool? SignatureValid, string Status, DateTimeOffset CreatedAt, Guid? AcknowledgedBy, DateTimeOffset? AcknowledgedAt, Guid? ResolvedBy,
+    DateTimeOffset? ResolvedAt, string? ResolutionNote);
+
+public sealed record ComponentBaselineDto(string Source, DateTimeOffset SetAt, Guid? SetBy, string? Reason, JsonNode? Components);
+public sealed record ComponentChangeDto(string Class, string Change, string Component);
+/// <summary>Baseline vs latest reported components (inventory v2), plus the latest security posture.</summary>
+public sealed record DeviceComponentsDto(ComponentBaselineDto? Baseline, DateTimeOffset? ReportedAt, JsonNode? Current, JsonNode? Posture,
+    IReadOnlyList<ComponentChangeDto> Changes);
+public sealed record AcceptBaselineRequest(string? Reason);
+
+public sealed record LifecycleActionRequest(string Reason);
+
+public sealed record AgentReleaseDto(Guid Id, string Version, string Sha256, long SizeBytes, string Ring, string Status, int FailureCount, string? Notes,
+    Guid CreatedBy, DateTimeOffset CreatedAt, bool HasRollback);
+public sealed record PromoteReleaseRequest(string Ring);
+public sealed record ReleaseActionRequest(string Reason);
+public sealed record HaltResultDto(int PausedReleases);
+public sealed record DeviceUpdateSettingsRequest(string Ring, string? PinnedVersion);
+public sealed record DeviceUpdateSettingsDto(string Ring, string? PinnedVersion);
+/// <summary>manifest: signed by the platform UpdateSigning key (kind upgrade|rollback, release_id, version, sha256, size_bytes, ...).</summary>
+public sealed record UpdateOfferDto(System.Text.Json.Nodes.JsonObject Manifest, string PackagePath);
+/// <summary>outcome: installed, failed or rolled_back.</summary>
+public sealed record UpdateReportRequest(Guid ReleaseId, string Outcome, string? FromVersion, string? Detail);
+public sealed record DeviceDetailRef(Guid Id, string LifecycleState);
+/// <summary>sanitisation_method: nist_clear, nist_purge, crypto_erase, physical_destruction or devicesure_certified_wipe.</summary>
+public sealed record RequestDecommissionRequest(string Reason, string SanitisationMethod, string? SanitisationEvidenceRef);
+public sealed record VerifyDecommissionRequest(bool Approve, string Note);
+public sealed record DecommissionDto(Guid Id, Guid DeviceId, string Status, string Reason, string SanitisationMethod, string? SanitisationEvidenceRef,
+    Guid PerformedBy, DateTimeOffset RequestedAt, Guid? VerifiedBy, DateTimeOffset? CompletedAt, string? VerifierNote, DateTimeOffset? CertificateRevokedAt);
+
+/// <summary>Acknowledge (note optional) or resolve (note required) an alert.</summary>
+public sealed record AlertActionRequest(string? Note);
 
 public sealed record QcQueueItemDto(Guid DeviceId, string RentfoxxyAssetId, string SerialNumber, string Model, string LifecycleState,
     bool CertificateOk, bool HeartbeatOk, string TestNotice, string? KeyProtection, DateTimeOffset? EnrolledAt, DateTimeOffset? LastSeenAt,
@@ -226,14 +257,14 @@ public sealed record BreakGlassActivationDto(Guid Id, Guid UserId, string Subjec
 
 public sealed record TenantDto(Guid Id, string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string KycStatus,
     string Plan, int DeviceQuota, string Region, string? SupportContact, Guid? DevicesureOrgId, string Status, string? SuspendedReason, bool IsPlatform,
-    DateTimeOffset CreatedAt, long? ActiveDevices = null);
+    DateTimeOffset CreatedAt, long? ActiveDevices = null, int OfflineAlertDays = 3);
 
 public sealed record CreateTenantRequest(string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string Plan,
     int DeviceQuota, string? SupportContact, string Reason);
 
 public sealed record TenantActionRequest(string Reason);
 
-public sealed record UpdateTenantSettingsRequest(string DisplayName, string? SupportContact, string Reason);
+public sealed record UpdateTenantSettingsRequest(string DisplayName, string? SupportContact, string Reason, int? OfflineAlertDays = null);
 
 public sealed record IdentityProviderDto(Guid Id, string Issuer, string Audience, string DisplayName, string Status, DateTimeOffset CreatedAt);
 

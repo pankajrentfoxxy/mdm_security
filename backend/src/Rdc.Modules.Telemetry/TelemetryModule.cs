@@ -47,6 +47,34 @@ internal sealed class InventorySnapshot
     public required string Hash { get; set; }
 }
 
+/// <summary>
+/// What the device's components should be (ADR-0018). Set from the first inventory v2, or accepted by a person after a legitimate repair.
+/// M6 may seed it from the DeviceSure passport.
+/// </summary>
+internal sealed class ComponentBaseline
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid DeviceId { get; set; }
+    public required string Components { get; set; }
+    /// <summary>first_inventory | accepted</summary>
+    public required string Source { get; set; }
+    public Guid? SetBy { get; set; }
+    public string? Reason { get; set; }
+    public DateTimeOffset SetAt { get; set; }
+    /// <summary>Hash of the change set already alerted, so a lasting change raises one alert.</summary>
+    public string? LastAlertHash { get; set; }
+}
+
+internal sealed class ComponentBaselineConfig : IEntityTypeConfiguration<ComponentBaseline>
+{
+    public void Configure(EntityTypeBuilder<ComponentBaseline> b)
+    {
+        b.ToTable("component_baselines");
+        b.Property(x => x.Components).HasColumnType("jsonb");
+        b.HasIndex(x => x.DeviceId).IsUnique();
+    }
+}
+
 internal sealed class HeartbeatConfig : IEntityTypeConfiguration<Heartbeat>
 {
     public void Configure(EntityTypeBuilder<Heartbeat> b)

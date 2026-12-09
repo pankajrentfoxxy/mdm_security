@@ -7,6 +7,7 @@
     <AssemblyName>RdcUpdater</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
     <ProjectReference Include="..\Rdc.Agent.Core\Rdc.Agent.Core.csproj" />
   </ItemGroup>
 </Project>

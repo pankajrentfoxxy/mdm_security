@@ -17,9 +17,18 @@ internal sealed class AgentSettings
     public bool InsecureDevTls { get; init; }
     private string? _devToken;
 
-    public string StatePath => Path.Combine(DataDir, "state.json");
+    public string StatePath => Path.Combine(DataDir, PendingUpdate.StateFile);
     public string QueuePath => Path.Combine(DataDir, "heartbeat-queue.json.gz");
     public string JournalPath => Path.Combine(DataDir, "command-journal.json");
+    public string PendingEventsPath => Path.Combine(DataDir, "pending-events.json");
+    /// <summary>Touched after every accepted heartbeat: the updater's health signal.</summary>
+    public string HeartbeatOkPath => Path.Combine(DataDir, PendingUpdate.HeartbeatOkFile);
+    public string UpdateDir => Path.Combine(DataDir, PendingUpdate.UpdateFolder);
+    /// <summary>Exists while the updater runs (written by the service, deleted by the updater).</summary>
+    public string UpdatePendingPath => Path.Combine(UpdateDir, PendingUpdate.PendingFile);
+    public string UpdateResultPath => Path.Combine(UpdateDir, PendingUpdate.ResultFile);
+    public string FailedReleasesPath => Path.Combine(UpdateDir, "failed-releases.json");
+    public string LastGoodPath => Path.Combine(UpdateDir, PendingUpdate.LastGoodFile);
 
     public static AgentSettings From(string[] args)
     {

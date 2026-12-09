@@ -110,7 +110,7 @@ public partial class ArchitectureTests
         using var db = new DesignTimeFactory().CreateDbContext([]);
         var types = db.Model.GetEntityTypes().ToList();
         var platform = types.Where(t => !Rdc.Platform.Db.RdcDbContext.IsTenantOwned(t)).Select(t => t.GetTableName()).Order().ToList();
-        Assert.Equal(["identity_providers", "support_grants", "tenants"], platform);
+        Assert.Equal(["agent_releases", "identity_providers", "support_grants", "tenants"], platform);
         var tenantTables = types.Where(Rdc.Platform.Db.RdcDbContext.IsTenantOwned).Select(t => t.GetTableName()!).Order().ToList();
         Assert.Equal(tenantTables, Rdc.Api.Migrations.TenancyProtections.TenantTables.Order().ToList());
         // Unique indexes are per tenant and foreign keys between tenant tables include tenant_id.

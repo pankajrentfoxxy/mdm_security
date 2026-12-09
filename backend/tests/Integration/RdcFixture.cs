@@ -78,6 +78,9 @@ public sealed class RdcFixture : IAsyncLifetime
             w.UseSetting("Auth:Audience", "rdc-api");
             w.UseSetting("Audit:DigestEnabled", "false");
             w.UseSetting("OpenApi:Expose", "true");
+            // Tests drive many writes per second; RateLimitTests runs its own host with low limits.
+            foreach (var k in new[] { "TenantWritesPerMinute", "TenantCommandRequestsPerMinute", "DeviceRequestsPerMinute", "PublicRequestsPerMinute" })
+                w.UseSetting($"RateLimits:{k}", "1000000");
             w.UseSetting("Kms:Dev:KeyPath", Path.Combine(Path.GetTempPath(), $"rdc-test-kms-{Guid.NewGuid()}.json"));
             w.UseSetting("DeviceCa:CertificatePath", Path.Combine(Path.GetTempPath(), $"rdc-test-ca-{Guid.NewGuid()}.pem"));
             w.UseSetting("DeviceCa:RootCertificatePath", Path.Combine(Path.GetTempPath(), $"rdc-test-root-{Guid.NewGuid()}.pem"));
@@ -233,6 +236,8 @@ public sealed class InMemoryObjectStore : IObjectStore
         if (!Objects.TryAdd(key, content)) throw new InvalidOperationException($"object {key} already exists (immutable)");
         return Task.CompletedTask;
     }
+
+    public Task<byte[]> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(Objects[key]);
 }
 
 /// <summary>Records requests to the CRM and answers them: 200 for events, the configured items for reconciliation.</summary>

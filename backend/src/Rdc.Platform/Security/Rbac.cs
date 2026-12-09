@@ -42,6 +42,8 @@ public enum Permission
     PlatformTenantsManage,
     PlatformSupportRequest,
     PlatformAuditRead,
+    /// <summary>M2: upload, promote, pause and kill agent releases.</summary>
+    PlatformReleasesManage,
 }
 
 /// <summary>
@@ -108,7 +110,7 @@ public static class Rbac
         [Role.PlatformOwner] =
         [
             Permission.SelfRead, Permission.UsersRead, Permission.RolesManage, Permission.PlatformTenantsRead, Permission.PlatformTenantsManage,
-            Permission.PlatformSupportRequest, Permission.PlatformAuditRead, Permission.AuditRead,
+            Permission.PlatformSupportRequest, Permission.PlatformAuditRead, Permission.AuditRead, Permission.PlatformReleasesManage,
         ],
         [Role.PlatformSupport] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformSupportRequest],
         [Role.PlatformCompliance] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformAuditRead, Permission.AuditRead],

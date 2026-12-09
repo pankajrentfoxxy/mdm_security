@@ -119,8 +119,28 @@ internal sealed partial class PresenceJob(IServiceScopeFactory scopes, IOptions<
             offline += await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline, Presence.Offline, c);
             stale += await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore
                 && d.Presence == Presence.Online, Presence.Stale, c);
+            await OfflineTooLongAsync(sp, db, now, c);
         }, ct);
         return (stale, offline);
+    }
+
+    /// <summary>
+    /// "Device offline longer than N days" (tenant setting, default 3): one alert per offline spell, keyed by the last-seen time, so a
+    /// device that comes back and goes quiet again alerts again. Alert only: offline never means stolen and never triggers an action.
+    /// </summary>
+    private static async Task OfflineTooLongAsync(IServiceProvider sp, RdcDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var tenant = await sp.GetRequiredService<ITenants>().GetAsync(db.CurrentTenant, ct);
+        var before = now.AddDays(-(tenant?.OfflineAlertDays ?? 3));
+        var quiet = await db.Set<Device>().AsNoTracking()
+            .Where(d => d.LastSeenAt != null && d.LastSeenAt < before && d.LifecycleState != LifecycleState.Decommissioned)
+            .Select(d => new { d.Id, d.LastSeenAt }).Take(500).ToListAsync(ct);
+        var security = sp.GetRequiredService<ISecurityEvents>();
+        foreach (var d in quiet)
+            await security.RaiseOnceAsync("agent_missing", d.Id, new JsonObject
+            {
+                ["reason"] = "offline_too_long", ["last_seen_at"] = d.LastSeenAt, ["days"] = (int)(now - d.LastSeenAt!.Value).TotalDays,
+            }, $"offline:{d.LastSeenAt!.Value.ToUnixTimeSeconds()}", TimeSpan.FromDays(3650), ct);
     }
 
     private static async Task<int> MoveAsync(RdcDbContext db, IErpOutbound erp, System.Linq.Expressions.Expression<Func<Device, bool>> which, Presence to,

@@ -67,7 +67,7 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                     return ExecutionResult.Fail("invalid_payload");
                 return await session.ShowNoticeAsync(c.CommandId, text, support, ct);
             case "refresh_inventory":
-                await api.InventoryAsync(Collectors.Inventory(), ct);
+                await api.InventoryAsync(Collectors.Inventory(state.DeviceId), ct);
                 return ExecutionResult.Ok;
             case "refresh_policy" or "collect_health":
                 var resp = await api.HeartbeatAsync(Collectors.Heartbeat(ServiceHealth.Healthy, state.PolicyVersion, clock), ct);

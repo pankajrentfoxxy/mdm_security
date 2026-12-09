@@ -42,7 +42,14 @@ internal static class TelemetryEndpoints
             .AgentEndpoint().WithTags("Agent").WithSummary("Flush of heartbeats queued while offline (max 24 h). Never changes presence.");
         app.MapPost("/v1/agents/inventory", PostInventory).Accepts<JsonObject>("application/json")
             .Produces(202).ProducesProblem(400).ProducesProblem(409)
-            .AgentEndpoint().WithTags("Agent").WithSummary("Allow-listed inventory snapshot; stored only when it changed.");
+            .AgentEndpoint().WithTags("Agent").WithSummary("Allow-listed inventory snapshot (v1 or v2); stored only when it changed.");
+
+        var g = app.MapGroup("/v1/devices/{id:guid}/components").WithTags("Devices");
+        g.MapGet("", Components).Produces<DeviceComponentsDto>().ProducesProblem(404).RequirePermission(Permission.DeviceRead)
+            .WithSummary("Component baseline, latest reported components and the difference between them.");
+        g.MapPost("/baseline", AcceptBaseline).Produces<DeviceComponentsDto>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.LifecycleManage)
+            .WithSummary("Accept the latest reported components as the new baseline (after a legitimate repair). Audited; the open alert stays for review.");
     }
 
     private static async Task<IResult> PostHeartbeat(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,
@@ -123,7 +130,8 @@ internal static class TelemetryEndpoints
     {
         var (body, error) = await SchemaGate.ReadAsync(request, ct);
         if (error is not null) return error;
-        if (SchemaGate.Check(SchemaGate.Inventory, body) is { } invalid) return invalid;
+        var v2 = body.TryGetProperty("schema_version", out var sv) && sv.ValueKind == JsonValueKind.Number && sv.GetInt32() == 2;
+        if (SchemaGate.Check(v2 ? SchemaGate.InventoryV2 : SchemaGate.Inventory, body) is { } invalid) return invalid;
 
         var id = device.Required;
         var registered = (await devices.FindAsync(id.DeviceId, ct))!;
@@ -140,13 +148,14 @@ internal static class TelemetryEndpoints
 
         var canonical = Jcs.Canonicalize(body);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
-        var latestHash = await db.Set<InventorySnapshot>().AsNoTracking().Where(s => s.DeviceId == id.DeviceId)
-            .OrderByDescending(s => s.CapturedAt).Select(s => s.Hash).FirstOrDefaultAsync(ct);
-        var changed = latestHash != hash;
+        var latest = await db.Set<InventorySnapshot>().AsNoTracking().Where(s => s.DeviceId == id.DeviceId)
+            .OrderByDescending(s => s.CapturedAt).Select(s => new { s.Hash, s.Payload }).FirstOrDefaultAsync(ct);
+        var changed = latest?.Hash != hash;
         if (changed)
         {
             db.Set<InventorySnapshot>().Add(new InventorySnapshot { DeviceId = id.DeviceId, CapturedAt = clock.GetUtcNow(), Payload = canonical, Hash = hash });
             await db.SaveChangesAsync(ct);
+            await AnalyseAsync(db, security, id.DeviceId, latest is null ? null : JsonNode.Parse(latest.Payload), JsonNode.Parse(canonical)!, v2, clock, ct);
             var tpm = body.GetProperty("tpm");
             await devices.RecordHardwareAsync(id.DeviceId, new HardwareInfo(
                 body.GetProperty("manufacturer").GetString()!.Trim(), body.GetProperty("model").GetString()!.Trim(),
@@ -154,6 +163,93 @@ internal static class TelemetryEndpoints
                 body.TryGetProperty("bios_vendor", out var bv) && bv.ValueKind == JsonValueKind.String ? bv.GetString() : null), ct);
         }
         return TypedResults.Accepted((string?)null, new { changed });
+    }
+
+    /// <summary>
+    /// Alerts implied by a changed inventory: posture/health transitions against the previous snapshot, and component changes against the
+    /// baseline (v2 only). Detection only, never an action.
+    /// </summary>
+    private static async Task AnalyseAsync(RdcDbContext db, ISecurityEvents security, Guid deviceId, JsonNode? previous, JsonNode current, bool v2,
+        TimeProvider clock, CancellationToken ct)
+    {
+        foreach (var f in InventoryAnalysis.Transitions(previous, current))
+            await security.RaiseAsync(f.Type, "default", deviceId, f.Details, ct: ct);
+        if (!v2) return;
+
+        var components = current["components"]!;
+        var baseline = await db.Set<ComponentBaseline>().FirstOrDefaultAsync(b => b.DeviceId == deviceId, ct);
+        if (baseline is null)
+        {
+            db.Set<ComponentBaseline>().Add(new ComponentBaseline
+            {
+                DeviceId = deviceId, Components = components.ToJsonString(), Source = "first_inventory", SetAt = clock.GetUtcNow(),
+            });
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+        var diff = InventoryAnalysis.Diff(JsonNode.Parse(baseline.Components), components);
+        var diffHash = diff.Count == 0 ? null : InventoryAnalysis.DiffHash(diff);
+        if (diffHash != baseline.LastAlertHash && diffHash is not null)
+            await security.RaiseAsync("component_changed", "default", deviceId, new JsonObject
+            {
+                ["changes"] = new JsonArray(diff.Select(c => (JsonNode)new JsonObject { ["class"] = c.Class, ["change"] = c.Change, ["component"] = c.Label }).ToArray()),
+                ["baseline_source"] = baseline.Source, ["baseline_set_at"] = baseline.SetAt,
+            }, ct: ct);
+        if (diffHash != baseline.LastAlertHash)
+        {
+            baseline.LastAlertHash = diffHash; // null again when the original parts are back
+            await db.SaveChangesAsync(ct);
+        }
+    }
+
+    private static async Task<IResult> Components(Guid id, RdcDbContext db, IDeviceRegistry devices, CancellationToken ct)
+    {
+        if (await devices.FindAsync(id, ct) is null) return Problems.Of(404, "device_not_found");
+        return TypedResults.Ok(await ComponentsDtoAsync(db, id, ct));
+    }
+
+    private static async Task<DeviceComponentsDto> ComponentsDtoAsync(RdcDbContext db, Guid id, CancellationToken ct)
+    {
+        var baseline = await db.Set<ComponentBaseline>().AsNoTracking().FirstOrDefaultAsync(b => b.DeviceId == id, ct);
+        var latest = await LatestV2Async(db, id, ct);
+        var current = latest?.Payload["components"];
+        var b = baseline is null ? null : JsonNode.Parse(baseline.Components);
+        return new DeviceComponentsDto(
+            baseline is null ? null : new ComponentBaselineDto(baseline.Source, baseline.SetAt, baseline.SetBy, baseline.Reason, b),
+            latest?.CapturedAt, current?.DeepClone(), latest?.Payload["posture"]?.DeepClone(),
+            b is null || current is null ? [] : InventoryAnalysis.Diff(b, current).Select(c => new ComponentChangeDto(c.Class, c.Change, c.Label)).ToList());
+    }
+
+    private static async Task<(DateTimeOffset CapturedAt, JsonNode Payload)?> LatestV2Async(RdcDbContext db, Guid id, CancellationToken ct)
+    {
+        var rows = await db.Set<InventorySnapshot>().AsNoTracking().Where(s => s.DeviceId == id).OrderByDescending(s => s.CapturedAt)
+            .Take(1).Select(s => new { s.CapturedAt, s.Payload }).ToListAsync(ct);
+        var p = rows.Count == 0 ? null : JsonNode.Parse(rows[0].Payload);
+        return p?["schema_version"]?.GetValue<int>() == 2 ? (rows[0].CapturedAt, p) : null;
+    }
+
+    private static async Task<IResult> AcceptBaseline(Guid id, AcceptBaselineRequest req, RdcDbContext db, IDeviceRegistry devices, IAuditLog audit,
+        ActorContext actor, TimeProvider clock, CancellationToken ct)
+    {
+        if ((req.Reason?.Trim().Length ?? 0) < 10) return Problems.Of(400, "reason_required", "Say why the new components are legitimate (repair ticket, part swap).");
+        if (await devices.FindAsync(id, ct) is null) return Problems.Of(404, "device_not_found");
+        var latest = await LatestV2Async(db, id, ct);
+        if (latest is null) return Problems.Of(409, "no_components_reported", "The device has not reported components yet (agent 1.1+ inventory).");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var baseline = await db.Set<ComponentBaseline>().FirstOrDefaultAsync(b => b.DeviceId == id, ct);
+        var before = baseline is null ? null : JsonNode.Parse(baseline.Components);
+        if (baseline is null) db.Set<ComponentBaseline>().Add(baseline = new ComponentBaseline { DeviceId = id, Components = "{}", Source = "accepted" });
+        baseline.Components = latest.Value.Payload["components"]!.ToJsonString();
+        baseline.Source = "accepted";
+        baseline.SetBy = actor.UserId;
+        baseline.Reason = req.Reason!.Trim();
+        baseline.SetAt = clock.GetUtcNow();
+        baseline.LastAlertHash = null;
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(new AuditEntry("device.component_baseline_accepted", "device", id.ToString(), before,
+            JsonNode.Parse(baseline.Components), baseline.Reason), ct);
+        await tx.CommitAsync(ct);
+        return TypedResults.Ok(await ComponentsDtoAsync(db, id, ct));
     }
 }
 

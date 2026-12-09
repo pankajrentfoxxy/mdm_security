@@ -20,7 +20,8 @@ internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, Ti
     internal static readonly HashSet<SecurityEventType> Tamper =
     [
         SecurityEventType.AgentMissing, SecurityEventType.ServiceStopped, SecurityEventType.SignatureMismatch, SecurityEventType.CertInvalid,
-        SecurityEventType.WrongDeviceRejected, SecurityEventType.ReplayRejected,
+        SecurityEventType.WrongDeviceRejected, SecurityEventType.ReplayRejected, SecurityEventType.AgentUninstalled, SecurityEventType.WatchdogRestart,
+        SecurityEventType.SafeModeBoot, SecurityEventType.ComponentChanged,
     ];
 
     internal static Task ForwardAsync(IErpOutbound erp, SecurityEvent e, CancellationToken ct) =>
@@ -37,7 +38,8 @@ internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, Ti
         {
             DeviceId = deviceId,
             Type = Enum.Parse<SecurityEventType>(Snake.ToPascal(type)),
-            Severity = Enum.Parse<Severity>(Snake.ToPascal(severity)),
+            Severity = severity == "default" ? SecurityEndpoints.SeverityOf(Enum.Parse<SecurityEventType>(Snake.ToPascal(type)))
+                : Enum.Parse<Severity>(Snake.ToPascal(severity)),
             Source = EventSource.Backend,
             Details = details.ToJsonString(),
             SignatureValid = signatureValid,
@@ -46,6 +48,20 @@ internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, Ti
         db.Set<SecurityEvent>().Add(e);
         await db.SaveChangesAsync(ct);
         await ForwardAsync(erp, e, ct);
+    }
+
+    public async Task<bool> RaiseOnceAsync(string type, Guid? deviceId, JsonObject details, string dedupeKey, TimeSpan? window = null,
+        CancellationToken ct = default)
+    {
+        var t = Enum.Parse<SecurityEventType>(Snake.ToPascal(type));
+        var since = clock.GetUtcNow() - (window ?? TimeSpan.Zero);
+        var key = new JsonObject { ["dedupe_key"] = dedupeKey }.ToJsonString();
+        if (await db.Set<SecurityEvent>().AnyAsync(e => e.Type == t && e.DeviceId == deviceId && EF.Functions.JsonContains(e.Details, key)
+                && (e.Status != AlertStatus.Resolved || e.CreatedAt >= since), ct))
+            return false;
+        details["dedupe_key"] = dedupeKey;
+        await RaiseAsync(type, "default", deviceId, details, ct: ct);
+        return true;
     }
 
     public Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default) =>
@@ -64,15 +80,28 @@ internal static class SecurityEndpoints
     {
         app.MapGet("/v1/security-events", List).Produces<Page<SecurityEventDto>>().ProducesProblem(400)
             .RequirePermission(Permission.SecurityEventRead).WithTags("Security");
+        var g = app.MapGroup("/v1/security-events/{id:guid}").WithTags("Security");
+        g.MapPost("/acknowledge", (Guid id, AlertActionRequest req, RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock, CancellationToken ct) =>
+            Transition(id, req, AlertStatus.Acknowledged, db, audit, actor, clock, ct)).Produces<SecurityEventDto>().ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.SecurityEventManage).WithSummary("Take ownership of an open alert.");
+        g.MapPost("/resolve", (Guid id, AlertActionRequest req, RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock, CancellationToken ct) =>
+            Transition(id, req, AlertStatus.Resolved, db, audit, actor, clock, ct)).Produces<SecurityEventDto>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.SecurityEventManage).WithSummary("Close an alert with a note (what was found / done).");
         app.MapPost("/v1/security-events", FromAgent).Accepts<JsonObject>("application/json").Produces(202).ProducesProblem(400)
             .AgentEndpoint().WithTags("Agent")
             .WithSummary("Agent-signed security event. Invalid signatures are stored with signature_valid=false and raise signature_mismatch.");
     }
 
-    private static Severity SeverityOf(SecurityEventType t) => t switch
+    /// <summary>Default severities (prompt "Alert catalogue").</summary>
+    internal static Severity SeverityOf(SecurityEventType t) => t switch
     {
-        SecurityEventType.SignatureMismatch or SecurityEventType.WrongDeviceRejected or SecurityEventType.ReplayRejected => Severity.High,
-        SecurityEventType.UpdateFailed or SecurityEventType.ServiceUnhealthy or SecurityEventType.ClockSkew => Severity.Medium,
+        SecurityEventType.MassAction or SecurityEventType.BreakGlassEnabled => Severity.Critical,
+        SecurityEventType.SignatureMismatch or SecurityEventType.WrongDeviceRejected or SecurityEventType.ReplayRejected or SecurityEventType.CertInvalid
+            or SecurityEventType.ServiceStopped or SecurityEventType.AgentUninstalled or SecurityEventType.WatchdogRestart or SecurityEventType.SafeModeBoot
+            or SecurityEventType.ComponentChanged or SecurityEventType.BitlockerOff or SecurityEventType.SecureBootOff or SecurityEventType.DefenderOff
+            or SecurityEventType.FirewallOff => Severity.High,
+        SecurityEventType.UpdateFailed or SecurityEventType.UpdateRolledBack or SecurityEventType.ServiceUnhealthy or SecurityEventType.ClockSkew
+            or SecurityEventType.AgentMissing or SecurityEventType.JoinStateChanged => Severity.Medium,
         _ => Severity.Low,
     };
 
@@ -121,9 +150,37 @@ internal static class SecurityEndpoints
         return TypedResults.Accepted((string?)null, new { duplicate = false, signature_valid = signatureValid });
     }
 
+    private static async Task<IResult> Transition(Guid id, AlertActionRequest req, AlertStatus to, RdcDbContext db, IAuditLog audit, ActorContext actor,
+        TimeProvider clock, CancellationToken ct)
+    {
+        if (to == AlertStatus.Resolved && (req.Note?.Trim().Length ?? 0) < 10)
+            return Problems.Of(400, "note_required", "Say what was found or done (at least 10 characters).");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var e = await db.Set<SecurityEvent>().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null) return Problems.Of(404, "alert_not_found");
+        if (e.Status == AlertStatus.Resolved || e.Status == to) return Problems.Of(409, "alert_state", $"The alert is already {Snake.ToSnake(e.Status.ToString())}.");
+        var before = Snake.ToSnake(e.Status.ToString());
+        var now = clock.GetUtcNow();
+        e.Status = to;
+        if (to == AlertStatus.Acknowledged || e.AcknowledgedBy is null) { e.AcknowledgedBy = actor.UserId; e.AcknowledgedAt = now; }
+        if (to == AlertStatus.Resolved) { e.ResolvedBy = actor.UserId; e.ResolvedAt = now; e.ResolutionNote = req.Note!.Trim(); }
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(new AuditEntry($"alert.{Snake.ToSnake(to.ToString())}", "security_event", id.ToString(),
+            new JsonObject { ["status"] = before }, new JsonObject { ["status"] = Snake.ToSnake(to.ToString()), ["type"] = Snake.ToSnake(e.Type.ToString()) },
+            req.Note?.Trim()), ct);
+        await tx.CommitAsync(ct);
+        return TypedResults.Ok(ToDto(e));
+    }
+
+    internal static SecurityEventDto ToDto(SecurityEvent e) => new(e.Id, e.DeviceId, Snake.ToSnake(e.Type.ToString()),
+        Snake.ToSnake(e.Severity.ToString()), Snake.ToSnake(e.Source.ToString()), JsonNode.Parse(e.Details), e.SignatureValid,
+        Snake.ToSnake(e.Status.ToString()), e.CreatedAt, e.AcknowledgedBy, e.AcknowledgedAt, e.ResolvedBy, e.ResolvedAt, e.ResolutionNote);
+
     private static async Task<IResult> List(RdcDbContext db, CancellationToken ct,
         [FromQuery(Name = "device_id")] Guid? deviceId = null,
         [FromQuery(Name = "type")] string? type = null,
+        [FromQuery(Name = "status")] string? status = null,
+        [FromQuery(Name = "severity")] string? severity = null,
         [FromQuery(Name = "cursor")] Guid? cursor = null,
         [FromQuery(Name = "limit")] int limit = 50)
     {
@@ -135,11 +192,20 @@ internal static class SecurityEndpoints
             if (!Enum.TryParse<SecurityEventType>(Snake.ToPascal(type), out var t)) return Problems.Of(400, "invalid_type");
             q = q.Where(e => e.Type == t);
         }
+        if (status is not null)
+        {
+            if (!Enum.TryParse<AlertStatus>(Snake.ToPascal(status), out var st)) return Problems.Of(400, "invalid_status");
+            q = q.Where(e => e.Status == st);
+        }
+        if (severity is not null)
+        {
+            if (!Enum.TryParse<Severity>(Snake.ToPascal(severity), out var sv)) return Problems.Of(400, "invalid_severity");
+            var atLeast = Enum.GetValues<Severity>().Where(x => x >= sv).ToList(); // stored as text: compare as a set, not lexically
+            q = q.Where(e => atLeast.Contains(e.Severity));
+        }
         if (cursor is not null) q = q.Where(e => e.Id < cursor); // UUIDv7: newest first
         var rows = await q.OrderByDescending(e => e.Id).Take(limit + 1).ToListAsync(ct);
-        var items = rows.Take(limit).Select(e => new SecurityEventDto(e.Id, e.DeviceId, Snake.ToSnake(e.Type.ToString()),
-            Snake.ToSnake(e.Severity.ToString()), Snake.ToSnake(e.Source.ToString()), JsonNode.Parse(e.Details), e.SignatureValid,
-            Snake.ToSnake(e.Status.ToString()), e.CreatedAt)).ToList();
+        var items = rows.Take(limit).Select(ToDto).ToList();
         return TypedResults.Ok(new Page<SecurityEventDto>(items, rows.Count > limit ? items[^1].Id.ToString() : null));
     }
 }

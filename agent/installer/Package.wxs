@@ -6,7 +6,8 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="RentFoxxy Device Control Agent" Manufacturer="RentFoxxy" Version="$(ProductVersion)"
            UpgradeCode="6B0E2F4C-6E7B-4C55-9D8A-2B5F0B6A7C11" Scope="perMachine" Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer RentFoxxy Device Control Agent is already installed." />
+    <!-- Downgrades are allowed so the signed updater can roll back (ADR-0019). Every install stays a normal, visible MSI operation. -->
+    <MajorUpgrade AllowDowngrades="yes" />
     <MediaTemplate EmbedCab="yes" />
 
     <Property Id="AGENT_ENDPOINT" Secure="yes" />
@@ -40,7 +41,7 @@
 
       <Component Id="ServiceComponent" Directory="INSTALLFOLDER">
         <File Id="RdcAgentExe" Source="$(AgentPublishDir)RdcAgent.exe" KeyPath="yes" />
-        <!-- Phase 1 runs as LocalSystem (TPM machine keys, LocalMachine cert store, WMI security classes). See ADR-0007. -->
+        <!-- Runs as LocalSystem (TPM machine keys, LocalMachine cert store, WMI security classes). ADR-0007; split deferred in ADR-0020. -->
         <ServiceInstall Id="RdcAgentService" Name="RdcAgent" DisplayName="RentFoxxy Device Control Agent"
                         Description="RentFoxxy rental device management: heartbeats, hardware inventory and approved commands. Opens no listening ports."
                         Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
@@ -49,6 +50,12 @@
                               RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
         </ServiceInstall>
         <ServiceControl Id="RdcAgentControl" Name="RdcAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <!-- Safe Mode: the service also starts in Safe Mode (minimal and with networking), so a Safe Mode boot is reported (ADR-0020). -->
+      <Component Id="SafeBootComponent" Directory="INSTALLFOLDER" Guid="8E1C4B2A-5F3D-4A6E-9C7B-2D1E3F4A5B70">
+        <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\RdcAgent" Type="string" Value="Service" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\SafeBoot\Network\RdcAgent" Type="string" Value="Service" />
       </Component>
 
       <!-- Settings key: SYSTEM and Administrators only (holds the enrollment token until first contact). -->
@@ -69,5 +76,11 @@
         </CreateFolder>
       </Component>
     </Feature>
+
+    <!-- Uninstall (not upgrade): report agent_uninstalled and remove the watchdog task. Never blocks the uninstall (Return="ignore"). -->
+    <CustomAction Id="ReportUninstall" FileRef="RdcAgentExe" ExeCommand="--report-uninstall" Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ReportUninstall" Before="StopServices" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
   </Package>
 </Wix>

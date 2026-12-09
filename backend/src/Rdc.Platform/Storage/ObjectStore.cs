@@ -12,6 +12,7 @@ namespace Rdc.Platform.Storage;
 public interface IObjectStore
 {
     Task PutAsync(string key, byte[] content, string contentType, CancellationToken ct = default);
+    Task<byte[]> GetAsync(string key, CancellationToken ct = default);
 }
 
 public sealed class S3StoreOptions
@@ -45,6 +46,14 @@ public sealed class S3ObjectStore(IOptions<S3StoreOptions> options) : IObjectSto
             ObjectLockRetainUntilDate = DateTime.UtcNow.AddDays(_o.RetentionDays),
             ChecksumAlgorithm = ChecksumAlgorithm.SHA256,
         }, ct);
+    }
+
+    public async Task<byte[]> GetAsync(string key, CancellationToken ct = default)
+    {
+        using var resp = await _client.GetObjectAsync(_o.Bucket, key, ct);
+        using var ms = new MemoryStream();
+        await resp.ResponseStream.CopyToAsync(ms, ct);
+        return ms.ToArray();
     }
 
     public void Dispose() => _client.Dispose();

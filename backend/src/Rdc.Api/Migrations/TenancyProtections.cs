@@ -9,8 +9,14 @@ internal static class TenancyProtections
     public const string PlatformTenantId = "00000000-0000-4000-8000-000000000001";
     public const string RentFoxxyTenantId = "0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01";
 
-    /// <summary>Every tenant-owned table. A new tenant table must be added here (TenancyTests checks this list against the model).</summary>
-    public static readonly string[] TenantTables =
+    /// <summary>Every tenant-owned table (the architecture test checks this list against the model). Add a new one to its phase's list.</summary>
+    public static string[] TenantTables => [.. M1Tables, .. M2Tables];
+
+    /// <summary>M2: protected by <see cref="Protect"/> in the M2 migration.</summary>
+    public static readonly string[] M2Tables = ["component_baselines"];
+
+    /// <summary>Frozen: the M1 migration protects exactly these (it runs before later tables exist).</summary>
+    public static readonly string[] M1Tables =
     [
         "approvals", "assignments", "audit_events", "break_glass_activations", "command_transitions", "commands", "customers", "decommission_records",
         "devices", "enrollment_tokens", "enrollments", "erp_event_inbox", "erp_event_outbox", "erp_reconciliation_mismatches", "erp_reconciliation_runs",
@@ -45,7 +51,7 @@ internal static class TenancyProtections
         DO $$
         DECLARE t text;
         BEGIN
-            FOREACH t IN ARRAY ARRAY['{{string.Join("','", TenantTables)}}'] LOOP
+            FOREACH t IN ARRAY ARRAY['{{string.Join("','", M1Tables)}}'] LOOP
                 -- Back-fill is the column default (every pre-M1 row is RentFoxxy's); new rows must name their tenant.
                 EXECUTE format('ALTER TABLE %I ALTER COLUMN tenant_id DROP DEFAULT', t);
                 EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (tenant_id) REFERENCES tenants(id)', t, 'fk_' || t || '_tenants_tenant_id');
@@ -104,12 +110,25 @@ internal static class TenancyProtections
         DO $$
         DECLARE t text;
         BEGIN
-            FOREACH t IN ARRAY ARRAY['{{string.Join("','", TenantTables)}}'] LOOP
+            FOREACH t IN ARRAY ARRAY['{{string.Join("','", M1Tables)}}'] LOOP
                 EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON %I', t);
                 EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);
                 EXECUTE format('ALTER TABLE %I DISABLE ROW LEVEL SECURITY', t);
                 EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS %I', t, 'fk_' || t || '_tenants_tenant_id');
             END LOOP;
+        END $$;
+        """;
+
+    /// <summary>Tenant FK, forced RLS and app grants for a table created after M1.</summary>
+    public static string Protect(string t) => $$"""
+        ALTER TABLE {{t}} ADD CONSTRAINT fk_{{t}}_tenants_tenant_id FOREIGN KEY (tenant_id) REFERENCES tenants(id);
+        ALTER TABLE {{t}} ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE {{t}} FORCE ROW LEVEL SECURITY;
+        CREATE POLICY tenant_isolation ON {{t}}
+            USING (tenant_id = NULLIF(current_setting('rdc.tenant_id', true), '')::uuid)
+            WITH CHECK (tenant_id = NULLIF(current_setting('rdc.tenant_id', true), '')::uuid);
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdc_app') THEN GRANT SELECT, INSERT, UPDATE, DELETE ON {{t}} TO rdc_app; END IF;
         END $$;
         """;
 }

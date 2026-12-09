@@ -9,6 +9,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
 {
     private static readonly TimeSpan NotEnrolledWait = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan InventoryEvery = TimeSpan.FromHours(24);
+    private static readonly TimeSpan UpdateCheckEvery = TimeSpan.FromHours(6);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -16,6 +17,9 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
         var queue = new HeartbeatQueue(settings.QueuePath, clock);
         var failures = 0;
         DateTimeOffset nextInventory = DateTimeOffset.MinValue;
+        DateTimeOffset nextUpdateCheck = DateTimeOffset.MinValue;
+        var tamperCollected = false;
+        if (settings.MachineScope) Tamper.RegisterWatchdog();
         HttpClient? mtls = null;
         string? mtlsThumb = null;
 
@@ -66,6 +70,13 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 }
                 failures = 0;
                 state = ApplyHeartbeatResponse(settings, resp);
+                File.WriteAllText(settings.HeartbeatOkPath, clock.GetUtcNow().ToString("O"));
+                if (!tamperCollected)
+                {
+                    await Tamper.CollectAndFlushAsync(settings, state, api, ct);
+                    tamperCollected = true;
+                }
+                else await new PendingEvents(settings.PendingEventsPath).FlushAsync(api, ct);
 
                 var backlog = queue.Peek();
                 if (backlog.Count > 0)
@@ -76,8 +87,13 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 }
                 if (clock.GetUtcNow() >= nextInventory)
                 {
-                    await api.InventoryAsync(Collectors.Inventory(), ct);
+                    await api.InventoryAsync(Collectors.Inventory(state.DeviceId), ct);
                     nextInventory = clock.GetUtcNow() + InventoryEvery;
+                }
+                if (settings.MachineScope && clock.GetUtcNow() >= nextUpdateCheck)
+                {
+                    nextUpdateCheck = clock.GetUtcNow() + UpdateCheckEvery;
+                    await UpdateCheck.RunAsync(settings, state, api, log, ct);
                 }
                 delay = Schedule.NextHeartbeat(state.IntervalSeconds, state.JitterPercent, Sample());
             }
@@ -135,7 +151,8 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 using var cert = DeviceKey.Install(resp.CertificatePem, key, settings.MachineScope);
                 var state = new AgentState(resp.DeviceId, resp.EnrollmentId, keyName, protection,
                     cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), resp.CertNotAfter,
-                    resp.CaCertificatePem, resp.CommandSigningKeys, resp.Heartbeat.IntervalSeconds, resp.Heartbeat.JitterPercent);
+                    resp.CaCertificatePem, resp.CommandSigningKeys, resp.Heartbeat.IntervalSeconds, resp.Heartbeat.JitterPercent,
+                    UpdateSigningKeys: resp.UpdateSigningKeys);
                 state.Save(settings.StatePath);
                 settings.DeleteEnrollToken();
                 LogEnrolled(log, resp.DeviceId, protection);
@@ -170,6 +187,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
             {
                 EnrollmentId = resp.EnrollmentId, KeyName = keyName, KeyProtection = protection, CertNotAfter = resp.CertNotAfter,
                 CertThumbprint = cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
+                UpdateSigningKeys = resp.UpdateSigningKeys ?? old.UpdateSigningKeys,
             }).Save(settings.StatePath);
             DeviceKey.Remove(old.CertThumbprint, settings.MachineScope);
             try { DeviceKey.Open(old.KeyName, old.KeyProtection, settings.MachineScope).Key.Delete(); }

@@ -39,6 +39,9 @@ internal sealed class Device
     public DateTimeOffset? QcPassedAt { get; set; }
     public Guid? QcSignedOffBy { get; set; }
     public string? QcNotes { get; set; }
+    /// <summary>M2 (ADR-0019): canary | pilot | broad.</summary>
+    public string UpdateRing { get; set; } = "broad";
+    public string? PinnedAgentVersion { get; set; }
 
     public static string NormaliseSerial(string s) => s.Trim().ToUpperInvariant();
 }
@@ -77,6 +80,10 @@ internal sealed class DecommissionRecord
     public Guid PerformedBy { get; set; }
     public Guid? VerifiedBy { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    /// <summary>M2: pending → completed (verified) or rejected (verifier sent it back).</summary>
+    public string Status { get; set; } = "pending";
+    public DateTimeOffset RequestedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? VerifierNote { get; set; }
 }
 
 internal sealed class DeviceConfig : IEntityTypeConfiguration<Device>
@@ -87,6 +94,7 @@ internal sealed class DeviceConfig : IEntityTypeConfiguration<Device>
         b.HasIndex(x => x.RentfoxxyAssetId).IsUnique();
         b.HasIndex(x => x.SerialNumber).IsUnique();
         b.HasIndex(x => new { x.Presence, x.LifecycleState });
+        b.Property(x => x.UpdateRing).HasDefaultValue("broad");
         b.HasOne<HardwareRevision>().WithMany().HasForeignKey(x => x.HardwareRevisionId);
     }
 }

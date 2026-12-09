@@ -34,6 +34,8 @@ public interface IDeviceIdentityService
     /// <summary>Active enrollment for a client certificate that chains to the RDC device CA and is in validity; else null with a reason.</summary>
     Task<(DeviceIdentity? Identity, string? Reason)> ResolveAsync(X509Certificate2 cert, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, EnrollmentSummary>> GetCurrentAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
+    /// <summary>Revokes the device's active enrollment: its certificate is refused from the next request. Returns the revoked enrollment id.</summary>
+    Task<Guid?> RevokeAsync(Guid deviceId, string reason, CancellationToken ct = default);
 }
 
 public sealed record HeartbeatSummary(DateTimeOffset ReceivedAt, string AgentVersion, string OsEdition, string OsBuild, long UptimeS,
@@ -58,6 +60,11 @@ public interface ISecurityEvents
     Task RaiseAsync(string type, string severity, Guid? deviceId, JsonObject details, bool? signatureValid = null, CancellationToken ct = default);
     /// <param name="deviceId">null = whole fleet.</param>
     Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default);
+    /// <summary>
+    /// Raises the alert with its catalogue severity unless one of the same type, device and <paramref name="dedupeKey"/> is still open
+    /// (or was raised within <paramref name="window"/>). Returns whether it was raised. Never queues a command.
+    /// </summary>
+    Task<bool> RaiseOnceAsync(string type, Guid? deviceId, JsonObject details, string dedupeKey, TimeSpan? window = null, CancellationToken ct = default);
 }
 
 /// <summary>Contract + customer terms as RDC knows them (mirrored from the CRM; manual entry until Phase 3). Implemented by Erp.</summary>
@@ -92,6 +99,8 @@ public interface ICommandQueue
     Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default);
     /// <summary>The agent refused a command it received (signed security event). Fails it so it is not redelivered forever.</summary>
     Task FailFromAgentRejectionAsync(Guid deviceId, Guid commandId, string rejectionType, CancellationToken ct = default);
+    /// <summary>Cancels every command of the device that has not been receipted yet (lifecycle: reimage, decommission). Returns how many.</summary>
+    Task<int> CancelOpenAsync(Guid deviceId, string reason, CancellationToken ct = default);
     /// <summary>Latest QC test notice per device: its command state and when it was requested.</summary>
     Task<IReadOnlyDictionary<Guid, (string State, DateTimeOffset RequestedAt)>> QcNoticesAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
 }
@@ -184,7 +193,7 @@ public sealed class HeartbeatOptions
 
 /// <summary>A tenant as other modules see it. Implemented by Tenancy.</summary>
 public sealed record TenantInfo(Guid Id, string Slug, string DisplayName, string Status, string Plan, bool IsPlatform, int DeviceQuota,
-    string? SupportContact, string? DeviceCaCertificatePem)
+    string? SupportContact, string? DeviceCaCertificatePem, int OfflineAlertDays = 3)
 {
     public bool IsActive => Status == "active";
 }

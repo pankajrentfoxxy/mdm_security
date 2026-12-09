@@ -24,6 +24,8 @@ internal static class DeviceEndpoints
 
     public static void Map(IEndpointRouteBuilder app)
     {
+        LifecycleEndpoints.Map(app);
+        UpdateEndpoints.Map(app);
         var g = app.MapGroup("/v1/devices").WithTags("Devices");
         g.MapPost("", Register).Produces<DeviceListItemDto>(201).ProducesProblem(400).ProducesProblem(409)
             .RequirePermission(Permission.DeviceRegister).WithSummary("Register an asset before provisioning.");

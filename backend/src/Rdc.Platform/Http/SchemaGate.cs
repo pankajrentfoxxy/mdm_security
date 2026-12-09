@@ -16,6 +16,7 @@ public static class SchemaGate
 {
     public static readonly JsonSchema Heartbeat = Load("heartbeat.v1.schema.json");
     public static readonly JsonSchema Inventory = Load("inventory.v1.schema.json");
+    public static readonly JsonSchema InventoryV2 = Load("inventory.v2.schema.json");
     public static readonly JsonSchema CommandReceipt = Load("command-receipt.v1.schema.json");
     public static readonly JsonSchema CommandResult = Load("command-result.v1.schema.json");
     public static readonly JsonSchema SecurityEvent = Load("security-event.v1.schema.json");

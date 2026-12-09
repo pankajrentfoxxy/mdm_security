@@ -78,7 +78,7 @@ public sealed class CommandValidator(IReadOnlyList<SigningKey> pinnedKeys, Guid 
     private static bool TryTime(string? s, out DateTimeOffset t) =>
         DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t);
 
-    private static bool VerifySignature(JsonObject envelope, SigningKey key)
+    internal static bool VerifySignature(JsonObject envelope, SigningKey key)
     {
         if (envelope["signature"] is not JsonValue sv || !sv.TryGetValue<string>(out var sigText)) return false;
         try

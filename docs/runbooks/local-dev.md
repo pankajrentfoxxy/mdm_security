@@ -61,9 +61,19 @@ The API listens on `http://localhost:5080` (admin) and `https://localhost:5443` 
 6. Simulated fleet: `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 2 --interval-seconds 20 --insecure-dev-tls`
    (uses the `dev-operator` client-credentials token from the mock OIDC server; needs the Operations role from step 1).
 
-Clean up the dev user-scope agent: delete `%LOCALAPPDATA%\RentFoxxy\RDC-dev`, and remove the `CN=<device id>, OU=RDC Device`
+7. Commands (Phase 2): grant `dev-itsupport` the `it_support` role (same way as step 1), then
+   `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 3 --commands 100 --insecure-dev-tls`.
+   Each simulated device long-polls and runs commands through the agent's own `CommandProcessor`. The run reports receipt p50/p95
+   and replays forged envelopes (wrong device, replay, tampered, re-addressed, expired), which must all be refused. Exit code 0 = all checks passed.
+   The real agent picks up commands too: request *refresh inventory* from the device page while `RdcAgent.exe --dev-user-scope …` runs.
+8. Session lock on a real laptop: `docs/runbooks/physical-lock-test.md` (locks your screen; human run).
+
+RabbitMQ (`amqp://rdc:rdc_dev@localhost:5672/`, console http://localhost:15672) wakes long-polls; without it the API falls back to DB re-polling.
+
+Clean up the dev user-scope agent: delete `%LOCALAPPDATA%\RentFoxxy\RDC-dev` (state, heartbeat queue, command journal), and remove the `CN=<device id>, OU=RDC Device`
 certificate from *Current User → Personal* (certmgr.msc). Then delete its key: `certutil -user -csp "Microsoft Platform Crypto Provider" -key`
 lists `RDC-Device-…` keys; remove each with `certutil -user -csp "Microsoft Platform Crypto Provider" -delkey <name>`.
 
-Build the MSI (unsigned): `dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent` then
+Build the MSI (unsigned): `dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent` and
+`dotnet publish agent/src/Rdc.Agent.SessionHost -c Release -o agent/artifacts/publish/RdcAgent` (same folder), then
 `dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release` → `agent/installer/bin/x64/Release/rdc-agent.msi`.

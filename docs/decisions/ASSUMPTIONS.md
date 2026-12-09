@@ -56,3 +56,19 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | P1-11 | WiX **5** is used for the MSI. WiX 6+ requires accepting the Open Source Maintenance Fee EULA — a licensing decision for RentFoxxy. | Low: upgrade is mechanical. |
 | P1-12 | Agent and admin APIs are separated by port (`AgentAuth:AgentPort`); behind a TLS-terminating gateway the forwarded cert header is trusted only with the gateway shared secret (ADR-0008). | Medium. |
 | P1-13 | API JSON number handling is strict (numbers sent as strings are rejected). | Low. |
+
+## Assumptions introduced in Phase 2
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| P2-1 | Lock expires after 24 h (A4); standard commands default 24 h, max 7 days; minimum 5 min. Notice (7 days) lands in Phase 3. | Low: catalogue constants. |
+| P2-2 | `session_lock` needs exactly **one** independent Security Approver; standard commands (refresh inventory/policy, collect health, rotate certificate) need none. | Low. |
+| P2-3 | Lock is allowed only for a **dispatched** device on an **active** contract whose customer (or contract override) has `lock_allowed = true`; default deny (D4). A policy may disable lock, never enable it beyond consent. | Medium: product decision. |
+| P2-4 | Policy check runs at request **and again at approval** (flags may change meanwhile). | Low. |
+| P2-5 | Customers, contracts and dispatch are entered manually through the API until the CRM sync (Phase 3). `Erp:ManualEntry=false` switches it off. No UI for it in Phase 2. | Low. |
+| P2-6 | Policy version = global epoch bumped by every publish/retire; commands signed under an older epoch are refused by the agent (ADR-0010). Rollout rings are recorded but all published policies apply fleet-wide until ring staging (Phase 4). | Medium. |
+| P2-7 | Policy scopes merge device > customer > global; settings v1 = heartbeat interval (5–15 min) and lock allowed. | Low. |
+| P2-8 | The lock warning is fixed at 60 s and cannot be postponed; "Lock now" is offered. Only the console session is locked (ADR-0011). | Medium: UX decision. |
+| P2-9 | Wake-up via RabbitMQ topic exchange `rdc.events`; long-polls re-read the DB, so broker loss degrades latency (≤ 30 s), not correctness. | Low. |
+| P2-10 | Agent long-poll holds 25 s (HttpClient timeout 40 s); server caps `wait` at 30 s. | Low. |
+| P2-11 | A crash mid-execution is not retried (at-most-once); the command expires with `no_result_before_expiry`. | Low. |

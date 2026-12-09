@@ -21,6 +21,7 @@ using Rdc.Modules.Telemetry;
 using Rdc.Platform;
 using Rdc.Platform.Crypto;
 using Rdc.Platform.Db;
+using Rdc.Platform.Messaging;
 using Rdc.Platform.Http;
 using Rdc.Platform.Security;
 using Rdc.Platform.Storage;
@@ -61,6 +62,7 @@ public static class RdcHost
         s.AddSingleton(Catalog);
         s.AddScoped<ActorContext>();
         s.AddScoped<DeviceContext>();
+        s.AddRdcMessaging();
         s.Configure<AgentAuthOptions>(config.GetSection("AgentAuth"));
         // Agent client certs are validated by AgentAuthMiddleware against the RDC device CA + enrollment table, not the OS store.
         builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.AllowAnyClientCertificate()));

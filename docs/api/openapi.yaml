@@ -51,6 +51,17 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/fleet/summary:
+    get:
+      tags:
+        - Fleet
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetSummaryDto'
   /v1/qc/queue:
     get:
       tags:
@@ -230,6 +241,61 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/commands':
+    post:
+      tags:
+        - Commands
+      summary: Request a command. Runs the policy check synchronously and never executes anything itself. A policy refusal is recorded as REJECTED and answered with 422 policy_denied.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommandRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '501':
+          description: Not Implemented
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/security-events:
     get:
       tags:
@@ -262,6 +328,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PageOfSecurityEventDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    post:
+      tags:
+        - Agent
+      summary: Agent-signed security event. Invalid signatures are stored with signature_valid=false and raise signature_mismatch.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '202':
+          description: Accepted
         '400':
           description: Bad Request
           content:
@@ -580,8 +665,610 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/assignments':
+    post:
+      tags:
+        - Devices
+      summary: 'Dispatch: assign a QC-passed device to a rental contract (interim manual entry until the CRM sync).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignDeviceRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssignmentDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/policies:
+    get:
+      tags:
+        - Policies
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyListDto'
+    post:
+      tags:
+        - Policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePolicyRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/policies/{id}':
+    put:
+      tags:
+        - Policies
+      summary: 'Edit a draft. Published policies are immutable: create a new draft instead.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePolicyRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/policies/{id}/publish':
+    post:
+      tags:
+        - Policies
+      summary: Publisher must not be the author. Supersedes the published policy for the same scope and target.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/policies/{id}/retire':
+    post:
+      tags:
+        - Policies
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/commands:
+    get:
+      tags:
+        - Commands
+      parameters:
+        - name: deviceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOfCommandDto'
+  '/v1/commands/{id}':
+    get:
+      tags:
+        - Commands
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandDetailDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/commands/{id}/approvals':
+    post:
+      tags:
+        - Commands
+      summary: Approve or reject. The approver must not be the requester (403 self_approval); one decision per approver (409 duplicate_approval).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/commands/{id}/cancel':
+    post:
+      tags:
+        - Commands
+      summary: 'Withdraw a command not yet delivered. Requester, or anyone who may approve commands.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelCommandRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/commands:
+    get:
+      tags:
+        - Agent
+      summary: 'Long-poll: returns queued, unexpired signed envelopes for this device, waiting up to `wait` seconds (≤30) for one.'
+      parameters:
+        - name: wait
+          in: query
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCommandsResponse'
+  '/v1/agents/commands/{id}/receipt':
+    post:
+      tags:
+        - Agent
+      summary: 'Signed receipt: the agent validated the command and will execute it. 409 = do not execute (cancelled/expired).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/agents/commands/{id}/result':
+    post:
+      tags:
+        - Agent
+      summary: 'Signed result. Codes: docs/api/failure-codes.md. Idempotent: re-sends of a stored result return 200.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/customers:
+    get:
+      tags:
+        - Customers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CustomerDto'
+    post:
+      tags:
+        - Customers
+      summary: Interim manual entry (until the CRM sync). Flags start as deny.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCustomerRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/customers/{id}/flags':
+    put:
+      tags:
+        - Customers
+      summary: 'Customer consent flags (D4): management disclosed, notices allowed, lock allowed. Step-up, reason, audited.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomerFlagsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/customers/{id}/contracts':
+    get:
+      tags:
+        - Customers
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContractDto'
+    post:
+      tags:
+        - Customers
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContractRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 components:
   schemas:
+    AgentCommandsResponse:
+      required:
+        - commands
+      type: object
+      properties:
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/JsonObject'
+    ApprovalDto:
+      required:
+        - approver_id
+        - decision
+        - comment
+        - step_up_auth_at
+        - decided_at
+      type: object
+      properties:
+        approver_id:
+          type: string
+          format: uuid
+        decision:
+          type: string
+        comment:
+          type:
+            - 'null'
+            - string
+        step_up_auth_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: string
+          format: date-time
+    ApprovalRequest:
+      required:
+        - decision
+        - comment
+      type: object
+      properties:
+        decision:
+          type: string
+        comment:
+          type:
+            - 'null'
+            - string
+    AssignDeviceRequest:
+      required:
+        - contract_id
+        - reason
+      type: object
+      properties:
+        contract_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+    AssignmentDto:
+      required:
+        - id
+        - contract_id
+        - erp_contract_id
+        - contract_status
+        - customer_id
+        - customer_name
+        - lock_allowed
+        - notices_allowed
+        - management_model
+        - dispatched_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        contract_id:
+          type: string
+          format: uuid
+        erp_contract_id:
+          type: string
+        contract_status:
+          type: string
+        customer_id:
+          type: string
+          format: uuid
+        customer_name:
+          type: string
+        lock_allowed:
+          type: boolean
+        notices_allowed:
+          type: boolean
+        management_model:
+          type: string
+        dispatched_at:
+          type: string
+          format: date-time
     AuditEventDto:
       required:
         - id
@@ -648,6 +1335,13 @@ components:
           type: string
         hash:
           type: string
+    CancelCommandRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
     ChainStatusDto:
       required:
         - verified
@@ -685,6 +1379,364 @@ components:
         verified_at:
           type: string
           format: date-time
+    CommandDetailDto:
+      required:
+        - command
+        - device_presence
+        - device_last_seen_at
+        - device_asset_id
+        - transitions
+        - approvals
+        - receipt
+        - result
+      type: object
+      properties:
+        command:
+          $ref: '#/components/schemas/CommandDto'
+        device_presence:
+          type: string
+        device_last_seen_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        device_asset_id:
+          type: string
+        transitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandTransitionDto'
+        approvals:
+          type: array
+          items:
+            $ref: '#/components/schemas/ApprovalDto'
+        receipt:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonObject'
+        result:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonObject'
+    CommandDto:
+      required:
+        - id
+        - correlation_id
+        - device_id
+        - type
+        - sensitivity
+        - state
+        - reason
+        - requested_by
+        - approvals_required
+        - policy_version
+        - key_id
+        - created_at
+        - expires_at
+        - queued_at
+        - delivered_at
+        - executed_at
+        - result_code
+        - result_detail
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        correlation_id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        sensitivity:
+          type: string
+        state:
+          type: string
+        reason:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+        approvals_required:
+          type: integer
+          format: int32
+        policy_version:
+          type:
+            - 'null'
+            - integer
+          format: int32
+        key_id:
+          type:
+            - 'null'
+            - string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        queued_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        delivered_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        executed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        result_code:
+          type:
+            - 'null'
+            - string
+        result_detail:
+          type:
+            - 'null'
+            - string
+    CommandTransitionDto:
+      required:
+        - from
+        - to
+        - actor_type
+        - actor_id
+        - reason
+        - at
+      type: object
+      properties:
+        from:
+          type:
+            - 'null'
+            - string
+        to:
+          type: string
+        actor_type:
+          type: string
+        actor_id:
+          type: string
+        reason:
+          type:
+            - 'null'
+            - string
+        at:
+          type: string
+          format: date-time
+    ContractDto:
+      required:
+        - id
+        - erp_contract_id
+        - customer_id
+        - status
+        - start_date
+        - end_date
+        - lock_allowed
+        - notices_allowed
+        - erp_overdue_case_ref
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        erp_contract_id:
+          type: string
+        customer_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        start_date:
+          type:
+            - 'null'
+            - string
+          format: date
+        end_date:
+          type:
+            - 'null'
+            - string
+          format: date
+        lock_allowed:
+          type:
+            - 'null'
+            - boolean
+        notices_allowed:
+          type:
+            - 'null'
+            - boolean
+        erp_overdue_case_ref:
+          type:
+            - 'null'
+            - string
+    CreateCommandRequest:
+      required:
+        - type
+        - payload
+        - reason
+        - expires_in_seconds
+      type: object
+      properties:
+        type:
+          type: string
+        payload:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonObject'
+        reason:
+          type: string
+        expires_in_seconds:
+          type:
+            - 'null'
+            - integer
+          format: int32
+        business_critical_acknowledged:
+          type: boolean
+          default: false
+      additionalProperties: false
+    CreateContractRequest:
+      required:
+        - erp_contract_id
+        - status
+        - start_date
+        - end_date
+        - lock_allowed
+        - notices_allowed
+        - reason
+      type: object
+      properties:
+        erp_contract_id:
+          type: string
+        status:
+          type: string
+        start_date:
+          type:
+            - 'null'
+            - string
+          format: date
+        end_date:
+          type:
+            - 'null'
+            - string
+          format: date
+        lock_allowed:
+          type:
+            - 'null'
+            - boolean
+        notices_allowed:
+          type:
+            - 'null'
+            - boolean
+        reason:
+          type: string
+    CreateCustomerRequest:
+      required:
+        - erp_customer_id
+        - name
+        - management_model
+        - support_contact
+        - reason
+      type: object
+      properties:
+        erp_customer_id:
+          type: string
+        name:
+          type: string
+        management_model:
+          type: string
+        support_contact:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
+    CreatePolicyRequest:
+      required:
+        - name
+        - scope
+        - scope_target_id
+        - settings
+        - rollout_ring
+        - reason
+      type: object
+      properties:
+        name:
+          type: string
+        scope:
+          type: string
+        scope_target_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        settings:
+          $ref: '#/components/schemas/PolicySettingsDto'
+        rollout_ring:
+          type: string
+        reason:
+          type: string
+    CustomerDto:
+      required:
+        - id
+        - erp_customer_id
+        - name
+        - management_model
+        - management_disclosed
+        - notices_allowed
+        - lock_allowed
+        - support_contact
+        - flags_updated_by
+        - flags_updated_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        erp_customer_id:
+          type: string
+        name:
+          type: string
+        management_model:
+          type: string
+        management_disclosed:
+          type: boolean
+        notices_allowed:
+          type: boolean
+        lock_allowed:
+          type: boolean
+        support_contact:
+          type:
+            - 'null'
+            - string
+        flags_updated_by:
+          type:
+            - 'null'
+            - string
+        flags_updated_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    CustomerFlagsRequest:
+      required:
+        - management_disclosed
+        - notices_allowed
+        - lock_allowed
+        - reason
+      type: object
+      properties:
+        management_disclosed:
+          type: boolean
+        notices_allowed:
+          type: boolean
+        lock_allowed:
+          type: boolean
+        reason:
+          type: string
     DeviceDetailDto:
       required:
         - id
@@ -705,6 +1757,7 @@ components:
         - inventory_captured_at
         - open_alerts
         - qc
+        - assignment
         - as_of
       type: object
       properties:
@@ -761,6 +1814,10 @@ components:
           format: int32
         qc:
           $ref: '#/components/schemas/QcStatusDto'
+        assignment:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/AssignmentDto'
         as_of:
           type: string
           format: date-time
@@ -910,6 +1967,94 @@ components:
         token:
           type: string
         expires_at:
+          type: string
+          format: date-time
+    FleetSummaryDto:
+      required:
+        - total
+        - enrolled
+        - online
+        - stale
+        - offline
+        - never_seen
+        - open_alerts
+        - policy_version
+        - on_current_policy
+        - open_recovery_cases
+        - dispatched
+        - dispatched_enrolled
+        - enrollment_rate_percent
+        - commands24h
+        - failed_commands24h
+        - failed_rate_percent
+        - receipt_p50_seconds
+        - receipt_p95_seconds
+        - as_of
+      type: object
+      properties:
+        total:
+          type: integer
+          format: int32
+        enrolled:
+          type: integer
+          format: int32
+        online:
+          type: integer
+          format: int32
+        stale:
+          type: integer
+          format: int32
+        offline:
+          type: integer
+          format: int32
+        never_seen:
+          type: integer
+          format: int32
+        open_alerts:
+          type: integer
+          format: int32
+        policy_version:
+          type: integer
+          format: int32
+        on_current_policy:
+          type: integer
+          format: int32
+        open_recovery_cases:
+          type: integer
+          format: int32
+        dispatched:
+          type: integer
+          format: int32
+        dispatched_enrolled:
+          type: integer
+          format: int32
+        enrollment_rate_percent:
+          type:
+            - 'null'
+            - number
+          format: double
+        commands24h:
+          type: integer
+          format: int32
+        failed_commands24h:
+          type: integer
+          format: int32
+        failed_rate_percent:
+          type:
+            - 'null'
+            - number
+          format: double
+        receipt_p50_seconds:
+          type:
+            - 'null'
+            - number
+          format: double
+        receipt_p95_seconds:
+          type:
+            - 'null'
+            - number
+          format: double
+        as_of:
           type: string
           format: date-time
     GrantRoleRequest:
@@ -1093,6 +2238,20 @@ components:
           type:
             - 'null'
             - string
+    PageOfCommandDto:
+      required:
+        - items
+        - next_cursor
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandDto'
+        next_cursor:
+          type:
+            - 'null'
+            - string
     PageOfDeviceListItemDto:
       required:
         - items
@@ -1135,6 +2294,101 @@ components:
           type:
             - 'null'
             - string
+    PolicyActionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    PolicyDto:
+      required:
+        - id
+        - name
+        - version
+        - scope
+        - scope_target_id
+        - settings
+        - rollout_ring
+        - status
+        - created_by
+        - created_at
+        - published_by
+        - published_at
+        - retired_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: integer
+          format: int32
+        scope:
+          type: string
+        scope_target_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        settings:
+          $ref: '#/components/schemas/PolicySettingsDto'
+        rollout_ring:
+          type: string
+        status:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        published_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        published_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        retired_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    PolicyListDto:
+      required:
+        - current_version
+        - items
+      type: object
+      properties:
+        current_version:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicyDto'
+    PolicySettingsDto:
+      required:
+        - heartbeat_interval_seconds
+        - lock_allowed
+      type: object
+      properties:
+        heartbeat_interval_seconds:
+          type:
+            - 'null'
+            - integer
+          format: int32
+        lock_allowed:
+          type:
+            - 'null'
+            - boolean
+      additionalProperties: false
     ProblemDetails:
       type: object
       properties:
@@ -1410,6 +2664,19 @@ components:
             - boolean
         reason:
           type: string
+    UpdatePolicyRequest:
+      required:
+        - settings
+        - rollout_ring
+        - reason
+      type: object
+      properties:
+        settings:
+          $ref: '#/components/schemas/PolicySettingsDto'
+        rollout_ring:
+          type: string
+        reason:
+          type: string
     UserDto:
       required:
         - id
@@ -1443,8 +2710,12 @@ components:
             $ref: '#/components/schemas/RoleAssignmentDto'
 tags:
   - name: Identity
+  - name: Fleet
   - name: Devices
   - name: Enrollment
   - name: Agent
+  - name: Commands
   - name: Security
   - name: Audit
+  - name: Policies
+  - name: Customers

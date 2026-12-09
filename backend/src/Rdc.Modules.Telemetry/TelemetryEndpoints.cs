@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Json.Schema;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -22,34 +21,6 @@ using Rdc.Platform.Security;
 
 namespace Rdc.Modules.Telemetry;
 
-/// <summary>Validates payloads against the shared allow-list JSON Schemas. Unknown fields are rejected, never stored.</summary>
-internal static class AllowList
-{
-    public static readonly JsonSchema Heartbeat = Load("heartbeat.v1.schema.json");
-    public static readonly JsonSchema Inventory = Load("inventory.v1.schema.json");
-    private static readonly EvaluationOptions Options = new() { OutputFormat = OutputFormat.List, RequireFormatValidation = true };
-
-    private static JsonSchema Load(string name)
-    {
-        using var s = typeof(AllowList).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"missing {name}");
-        using var r = new StreamReader(s);
-        return JsonSchema.FromText(r.ReadToEnd());
-    }
-
-    /// <returns>null when valid, else a problem result (400 unknown_field or 400 invalid_telemetry).</returns>
-    public static IResult? Check(JsonSchema schema, JsonElement body)
-    {
-        var result = schema.Evaluate(body, Options);
-        if (result.IsValid) return null;
-        var errors = (result.Details ?? []).Where(d => d.Errors is { Count: > 0 }).ToList();
-        // Report locations and keywords only, never the submitted values.
-        var where = string.Join("; ", errors.Take(10).Select(d => $"{d.InstanceLocation} ({string.Join(",", d.Errors!.Keys)})"));
-        return errors.Any(d => d.Errors!.ContainsKey("additionalProperties"))
-            ? Problems.Of(400, "unknown_field", "Payload contains fields outside the telemetry allow-list: " + where)
-            : Problems.Of(400, "invalid_telemetry", where);
-    }
-}
-
 internal static class TelemetryRegistration
 {
     public static void Register(IServiceCollection s)
@@ -61,8 +32,6 @@ internal static class TelemetryRegistration
 
 internal static class TelemetryEndpoints
 {
-    private const int MaxBodyBytes = 32 * 1024;
-
     public static void Map(IEndpointRouteBuilder app)
     {
         app.MapPost("/v1/agents/heartbeat", PostHeartbeat).Accepts<JsonObject>("application/json")
@@ -76,28 +45,12 @@ internal static class TelemetryEndpoints
             .AgentEndpoint().WithTags("Agent").WithSummary("Allow-listed inventory snapshot; stored only when it changed.");
     }
 
-    private static async Task<(JsonElement Body, IResult? Error)> ReadAsync(HttpRequest request, CancellationToken ct, bool allowArray = false)
-    {
-        if (request.ContentLength > MaxBodyBytes) return (default, Problems.Of(413, "payload_too_large"));
-        try
-        {
-            using var doc = await JsonDocument.ParseAsync(request.Body, default, ct);
-            return doc.RootElement.ValueKind == JsonValueKind.Object || (allowArray && doc.RootElement.ValueKind == JsonValueKind.Array)
-                ? (doc.RootElement.Clone(), null)
-                : (default, Problems.Of(400, "invalid_telemetry", "Body must be a JSON object."));
-        }
-        catch (JsonException)
-        {
-            return (default, Problems.Of(400, "invalid_json"));
-        }
-    }
-
     private static async Task<IResult> PostHeartbeat(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,
-        IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
+        ICustomerDirectory customers, IPolicyQuery policies, ICommandQueue commands, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
     {
-        var (body, error) = await ReadAsync(request, ct);
+        var (body, error) = await SchemaGate.ReadAsync(request, ct);
         if (error is not null) return error;
-        if (AllowList.Check(AllowList.Heartbeat, body) is { } invalid) return invalid;
+        if (SchemaGate.Check(SchemaGate.Heartbeat, body) is { } invalid) return invalid;
 
         var id = device.Required;
         var now = clock.GetUtcNow();
@@ -105,8 +58,12 @@ internal static class TelemetryEndpoints
         await db.SaveChangesAsync(ct);
         await devices.RecordSeenAsync(id.DeviceId, now, body.GetProperty("service_health").GetString()!, ct);
 
-        // Pending-command hint and policy version arrive with the command pipeline (Phase 2).
-        return TypedResults.Ok(new HeartbeatResponse(hb.Value.EffectiveIntervalSeconds, hb.Value.JitterPercent, false, null));
+        // Effective policy: device > customer > global. The interval it sets is clamped to 5–15 min like the server default.
+        var dev = await devices.FindAsync(id.DeviceId, ct);
+        var terms = dev?.ActiveContractId is { } contractId ? await customers.GetContractAsync(contractId, ct) : null;
+        var policy = await policies.EffectiveAsync(id.DeviceId, terms?.CustomerId, ct);
+        var interval = policy.HeartbeatIntervalSeconds is { } s ? Math.Clamp(s, 300, 900) : hb.Value.EffectiveIntervalSeconds;
+        return TypedResults.Ok(new HeartbeatResponse(interval, hb.Value.JitterPercent, await commands.HasPendingAsync(id.DeviceId, ct), policy.Epoch));
     }
 
     private static Heartbeat ToEntity(JsonElement body, Guid deviceId, DateTimeOffset receivedAt)
@@ -136,13 +93,12 @@ internal static class TelemetryEndpoints
     /// </summary>
     private static async Task<IResult> PostBacklog(HttpRequest request, DeviceContext device, RdcDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        if (request.ContentLength > MaxBodyBytes * 16) return Problems.Of(413, "payload_too_large");
-        var (body, error) = await ReadAsync(request, ct, allowArray: true);
+        var (body, error) = await SchemaGate.ReadAsync(request, ct, allowArray: true, sizeFactor: 16);
         if (error is not null) return error;
         if (body.ValueKind != JsonValueKind.Array || body.GetArrayLength() > 300)
             return Problems.Of(400, "invalid_telemetry", "Body must be an array of at most 300 heartbeats.");
         foreach (var hb in body.EnumerateArray())
-            if (AllowList.Check(AllowList.Heartbeat, hb) is { } invalid) return invalid;
+            if (SchemaGate.Check(SchemaGate.Heartbeat, hb) is { } invalid) return invalid;
 
         var id = device.Required;
         var now = clock.GetUtcNow();
@@ -165,9 +121,9 @@ internal static class TelemetryEndpoints
     private static async Task<IResult> PostInventory(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,
         ISecurityEvents security, TimeProvider clock, CancellationToken ct)
     {
-        var (body, error) = await ReadAsync(request, ct);
+        var (body, error) = await SchemaGate.ReadAsync(request, ct);
         if (error is not null) return error;
-        if (AllowList.Check(AllowList.Inventory, body) is { } invalid) return invalid;
+        if (SchemaGate.Check(SchemaGate.Inventory, body) is { } invalid) return invalid;
 
         var id = device.Required;
         var registered = (await devices.FindAsync(id.DeviceId, ct))!;
@@ -211,6 +167,17 @@ internal sealed class TelemetryQuery(RdcDbContext db, TimeProvider clock) : ITel
             .GroupBy(h => h.DeviceId).Select(g => g.OrderByDescending(h => h.ReceivedAt).First()).ToListAsync(ct);
         return rows.ToDictionary(h => h.DeviceId, h => new HeartbeatSummary(h.ReceivedAt, h.AgentVersion, h.OsEdition, h.OsBuild, h.UptimeS,
             Snake.ToSnake(h.Power.ToString()), h.BatteryPercent, Snake.ToSnake(h.Network.ToString()), h.ServiceHealth, h.PolicyVersionApplied));
+    }
+
+    public async Task<int> CountOnPolicyAsync(int epoch, CancellationToken ct = default)
+    {
+        var since = clock.GetUtcNow().AddDays(-35);
+        return await db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM (
+              SELECT DISTINCT ON (device_id) policy_version_applied FROM heartbeats
+              WHERE received_at >= {since} ORDER BY device_id, received_at DESC) latest
+            WHERE policy_version_applied >= {epoch}
+            """).SingleAsync(ct);
     }
 
     public async Task<(DateTimeOffset CapturedAt, JsonNode Payload)?> LatestInventoryAsync(Guid deviceId, CancellationToken ct = default)

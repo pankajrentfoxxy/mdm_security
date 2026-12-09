@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Rdc.Agent.Core;
 
@@ -16,9 +17,29 @@ public sealed class RdcClient(HttpClient http)
 
     public Task<JsonElement> InventoryAsync(InventoryPayload inv, CancellationToken ct) => PostAsync<JsonElement>("v1/agents/inventory", inv, ct);
 
+    /// <summary>Long-poll (ADR-0002). The server holds the request up to <paramref name="waitSeconds"/>; keep it below the HttpClient timeout.</summary>
+    public async Task<IReadOnlyList<JsonObject>> PollCommandsAsync(int waitSeconds, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync($"v1/agents/commands?wait={waitSeconds}", ct);
+        return (await ReadAsync<AgentCommandsResponse>(resp, ct)).Commands;
+    }
+
+    public Task<JsonElement> CommandReceiptAsync(Guid commandId, JsonObject receipt, CancellationToken ct) =>
+        PostAsync<JsonElement>($"v1/agents/commands/{commandId}/receipt", receipt, ct);
+
+    public Task<JsonElement> CommandResultAsync(Guid commandId, JsonObject result, CancellationToken ct) =>
+        PostAsync<JsonElement>($"v1/agents/commands/{commandId}/result", result, ct);
+
+    public Task<JsonElement> SecurityEventAsync(JsonObject ev, CancellationToken ct) => PostAsync<JsonElement>("v1/security-events", ev, ct);
+
     private async Task<T> PostAsync<T>(string path, object body, CancellationToken ct)
     {
         using var resp = await http.PostAsJsonAsync(path, body, Wire.Json, ct);
+        return await ReadAsync<T>(resp, ct);
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage resp, CancellationToken ct)
+    {
         if (resp.IsSuccessStatusCode) return (await resp.Content.ReadFromJsonAsync<T>(Wire.Json, ct))!;
         string code = "http_error", detail = "";
         try

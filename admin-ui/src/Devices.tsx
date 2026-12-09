@@ -6,6 +6,7 @@ import {
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { HeartbeatTimeline } from './HeartbeatTimeline';
+import { RequestCommand } from './Commands';
 import { formatIst } from './time';
 
 // Neutral wording only: presence describes missed heartbeats, never theft or intent.
@@ -113,7 +114,7 @@ type Inventory = {
 const gb = (b?: number | null) => (b ? `${Math.round(b / 1e9)} GB` : '—');
 const yesNo = (v?: boolean | null) => (v === undefined || v === null ? 'Unknown' : v ? 'Yes' : 'No');
 
-export function DeviceDetail({ id, onBack }: { id: string; onBack: () => void }) {
+export function DeviceDetail({ id, perms, onBack }: { id: string; perms: Set<string>; onBack: () => void }) {
   const detail = useQuery({ queryKey: ['device', id], queryFn: async () => (await api.GET('/v1/devices/{id}', { params: { path: { id } } })).data! });
   const timeline = useQuery({
     queryKey: ['device', id, 'heartbeats'],
@@ -137,6 +138,7 @@ export function DeviceDetail({ id, onBack }: { id: string; onBack: () => void })
           <PresenceBadge presence={d.presence} />
           <Badge variant="outline">{label(d.lifecycle_state)}</Badge>
           {d.open_alerts > 0 && <Badge color="orange">{d.open_alerts} open alerts</Badge>}
+          <RequestCommand device={d} perms={perms} />
         </Group>
       </Group>
       <Text size="xs" c="dimmed">Data as of {formatIst(d.as_of)}</Text>

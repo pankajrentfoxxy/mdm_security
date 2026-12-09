@@ -32,6 +32,11 @@ internal static class DeviceEndpoints
         g.MapPost("/{id:guid}/qc-signoff", QcSignOff).Produces<QcStatusDto>().ProducesProblem(409)
             .RequirePermission(Permission.QcSignOff).WithSummary("Technician sign-off after certificate and heartbeat checks pass.");
 
+        g.MapPost("/{id:guid}/assignments", Assign).Produces<AssignmentDto>(201).ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.LifecycleManage)
+            .WithSummary("Dispatch: assign a QC-passed device to a rental contract (interim manual entry until the CRM sync).");
+        app.MapGet("/v1/fleet/summary", FleetSummary).Produces<FleetSummaryDto>().RequirePermission(Permission.FleetRead).WithTags("Fleet");
+
         app.MapGet("/v1/qc/queue", QcQueue).Produces<IReadOnlyList<QcQueueItemDto>>().RequirePermission(Permission.QcSignOff)
             .WithTags("Devices").WithSummary("Provisioning queue: devices being provisioned, plus devices passed QC today.");
     }
@@ -125,7 +130,7 @@ internal static class DeviceEndpoints
     }
 
     private static async Task<IResult> Detail(Guid id, RdcDbContext db, IDeviceIdentityService identities, ITelemetryQuery telemetry,
-        ISecurityEvents security, IOptions<OsSupportOptions> os, TimeProvider clock, CancellationToken ct)
+        ISecurityEvents security, ICustomerDirectory customers, IOptions<OsSupportOptions> os, TimeProvider clock, CancellationToken ct)
     {
         var d = await db.Set<Device>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         if (d is null) return Problems.Of(404, "device_not_found");
@@ -143,7 +148,60 @@ internal static class DeviceEndpoints
                 enrollment.CertThumbprint, enrollment.CertNotAfter, enrollment.AgentVersion, enrollment.EnrolledAt),
             hb is null ? null : new LatestHeartbeatDto(hb.ReceivedAt, hb.AgentVersion, hb.OsEdition, hb.OsBuild, hb.UptimeS, hb.Power,
                 hb.BatteryPercent, hb.Network, hb.ServiceHealth, hb.PolicyVersionApplied, os.Value.IsSupported(hb.OsBuild)),
-            inv?.Payload, inv?.CapturedAt, await security.CountOpenAsync(id, ct), qc, clock.GetUtcNow()));
+            inv?.Payload, inv?.CapturedAt, await security.CountOpenAsync(id, ct), qc, await AssignmentAsync(db, customers, id, ct), clock.GetUtcNow()));
+    }
+
+    private static async Task<AssignmentDto?> AssignmentAsync(RdcDbContext db, ICustomerDirectory customers, Guid deviceId, CancellationToken ct)
+    {
+        var a = await db.Set<Assignment>().AsNoTracking().FirstOrDefaultAsync(x => x.DeviceId == deviceId && x.Status == AssignmentStatus.Active, ct);
+        if (a is null) return null;
+        var t = await customers.GetContractAsync(a.ContractId, ct);
+        return t is null ? null : new AssignmentDto(a.Id, t.ContractId, t.ErpContractId, t.Status, t.CustomerId, t.CustomerName, t.LockAllowed,
+            t.NoticesAllowed, t.ManagementModel, a.DispatchedAt);
+    }
+
+    private static async Task<IResult> Assign(Guid id, AssignDeviceRequest req, RdcDbContext db, ICustomerDirectory customers, IAuditLog audit,
+        ActorContext actor, TimeProvider clock, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Reason) || req.Reason.Trim().Length < 10) return Problems.Of(400, "reason_required");
+        var terms = await customers.GetContractAsync(req.ContractId, ct);
+        if (terms is null) return Problems.Of(404, "contract_not_found");
+        if (terms.Status != "active") return Problems.Of(409, "contract_not_active", $"Contract is {terms.Status}.");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var d = await db.Set<Device>().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (d is null) return Problems.Of(404, "device_not_found");
+        if (d.LifecycleState != LifecycleState.QcPassed)
+            return Problems.Of(409, "device_not_ready", $"Only QC-passed devices can be dispatched; device is {Snake.ToSnake(d.LifecycleState.ToString())}.");
+        var a = new Assignment { DeviceId = id, ContractId = terms.ContractId, CustomerId = terms.CustomerId, DispatchedAt = clock.GetUtcNow() };
+        db.Set<Assignment>().Add(a);
+        d.LifecycleState = LifecycleState.Dispatched;
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(new AuditEntry("device.dispatched", "device", id.ToString(),
+            new JsonObject { ["lifecycle_state"] = "qc_passed" },
+            new JsonObject { ["lifecycle_state"] = "dispatched", ["contract_id"] = terms.ContractId.ToString(), ["customer_id"] = terms.CustomerId.ToString() },
+            req.Reason.Trim()), ct);
+        await tx.CommitAsync(ct);
+        return TypedResults.Created($"/v1/devices/{id}", new AssignmentDto(a.Id, terms.ContractId, terms.ErpContractId, terms.Status, terms.CustomerId,
+            terms.CustomerName, terms.LockAllowed, terms.NoticesAllowed, terms.ManagementModel, a.DispatchedAt));
+    }
+
+    private static async Task<IResult> FleetSummary(RdcDbContext db, ISecurityEvents security, IPolicyQuery policies, ITelemetryQuery telemetry,
+        ICommandQueue commands, IRecoveryQuery recovery, TimeProvider clock, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var byPresence = await db.Set<Device>().AsNoTracking().Where(d => d.LifecycleState != LifecycleState.Decommissioned)
+            .GroupBy(d => d.Presence).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var enrolled = await db.Set<Device>().CountAsync(d => d.CurrentEnrollmentId != null && d.LifecycleState != LifecycleState.Decommissioned, ct);
+        var dispatched = await db.Set<Device>().CountAsync(d => d.LifecycleState == LifecycleState.Dispatched, ct);
+        var dispatchedEnrolled = await db.Set<Device>().CountAsync(d => d.LifecycleState == LifecycleState.Dispatched && d.CurrentEnrollmentId != null, ct);
+        var epoch = await policies.CurrentEpochAsync(ct);
+        var stats = await commands.StatsAsync(now.AddHours(-24), ct);
+        static double? Pct(int n, int d) => d == 0 ? null : Math.Round(100.0 * n / d, 1);
+        return TypedResults.Ok(new FleetSummaryDto(byPresence.Values.Sum(), enrolled, byPresence.GetValueOrDefault(Presence.Online),
+            byPresence.GetValueOrDefault(Presence.Stale), byPresence.GetValueOrDefault(Presence.Offline), byPresence.GetValueOrDefault(Presence.NeverSeen),
+            await security.CountOpenAsync(null, ct), epoch, epoch == 0 ? 0 : await telemetry.CountOnPolicyAsync(epoch, ct),
+            await recovery.CountOpenAsync(ct), dispatched, dispatchedEnrolled, Pct(dispatchedEnrolled, dispatched), stats.Total, stats.Failed,
+            Pct(stats.Failed, stats.Total), stats.ReceiptP50Seconds, stats.ReceiptP95Seconds, now));
     }
 
     private static QcStatusDto Qc(Device d, EnrollmentSummary? e) => new(

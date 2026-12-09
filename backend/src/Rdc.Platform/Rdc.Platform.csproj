@@ -5,9 +5,15 @@
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="RabbitMQ.Client" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Rdc.Contracts\Rdc.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared agent<->backend schemas (telemetry allow-list + signed agent messages), byte-for-byte the agent's copies. -->
+    <EmbeddedResource Include="..\..\..\shared\telemetry\*.schema.json;..\..\..\shared\protocol\*.schema.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rdc.UnitTests" />

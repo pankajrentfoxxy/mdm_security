@@ -52,7 +52,10 @@ jobs:
       - run: dotnet build agent/Rdc.Agent.slnx -c Release
       - run: dotnet test --project agent/tests/Rdc.Agent.Core.Tests --no-build -c Release
       - name: Publish agent (self-contained)
-        run: dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent
+        # The session host shares the service's folder (and its self-contained runtime); the MSI harvests the whole folder.
+        run: |
+          dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent
+          dotnet publish agent/src/Rdc.Agent.SessionHost -c Release -o agent/artifacts/publish/RdcAgent
       # Code signing: only when humans have supplied the certificate as repository secrets. Never commit a signing key.
       - name: Sign agent binary
         if: env.SIGNING_PFX != ''
@@ -61,7 +64,7 @@ jobs:
           $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX))
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
-          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:SIGNING_PASSWORD agent/artifacts/publish/RdcAgent/RdcAgent.exe
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:SIGNING_PASSWORD agent/artifacts/publish/RdcAgent/RdcAgent.exe agent/artifacts/publish/RdcAgent/RdcSessionHost.exe
           Remove-Item $pfx
       - name: Build MSI
         run: dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release

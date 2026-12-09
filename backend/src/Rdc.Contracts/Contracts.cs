@@ -56,7 +56,7 @@ public sealed record DeviceDetailDto(
     Guid Id, string RentfoxxyAssetId, string SerialNumber, string Manufacturer, string Model, HardwareRevisionDto? HardwareRevision,
     string LifecycleState, string Presence, string Health, DateTimeOffset? LastSeenAt, bool BusinessCritical, DateTimeOffset CreatedAt,
     EnrollmentDto? Enrollment, LatestHeartbeatDto? LatestHeartbeat, JsonNode? LatestInventory, DateTimeOffset? InventoryCapturedAt,
-    int OpenAlerts, QcStatusDto Qc, DateTimeOffset AsOf);
+    int OpenAlerts, QcStatusDto Qc, AssignmentDto? Assignment, DateTimeOffset AsOf);
 
 public sealed record HeartbeatBucketDto(DateTimeOffset Hour, int Received, int Expected);
 
@@ -92,3 +92,69 @@ public sealed record SecurityEventDto(Guid Id, Guid? DeviceId, string Type, stri
 public sealed record QcQueueItemDto(Guid DeviceId, string RentfoxxyAssetId, string SerialNumber, string Model, string LifecycleState,
     bool CertificateOk, bool HeartbeatOk, string TestNotice, string? KeyProtection, DateTimeOffset? EnrolledAt, DateTimeOffset? LastSeenAt,
     DateTimeOffset? QcPassedAt);
+
+// ---------- Customers and contracts (mirrored from the CRM; manual entry until Phase 3) ----------
+
+public sealed record CreateCustomerRequest(string ErpCustomerId, string Name, string ManagementModel, string? SupportContact, string Reason);
+
+public sealed record CustomerFlagsRequest(bool ManagementDisclosed, bool NoticesAllowed, bool LockAllowed, string Reason);
+
+public sealed record CustomerDto(Guid Id, string ErpCustomerId, string Name, string ManagementModel, bool ManagementDisclosed, bool NoticesAllowed,
+    bool LockAllowed, string? SupportContact, string? FlagsUpdatedBy, DateTimeOffset? FlagsUpdatedAt);
+
+public sealed record CreateContractRequest(string ErpContractId, string Status, DateOnly? StartDate, DateOnly? EndDate, bool? LockAllowed,
+    bool? NoticesAllowed, string Reason);
+
+public sealed record ContractDto(Guid Id, string ErpContractId, Guid CustomerId, string Status, DateOnly? StartDate, DateOnly? EndDate,
+    bool? LockAllowed, bool? NoticesAllowed, string? ErpOverdueCaseRef);
+
+public sealed record AssignDeviceRequest(Guid ContractId, string Reason);
+
+public sealed record AssignmentDto(Guid Id, Guid ContractId, string ErpContractId, string ContractStatus, Guid CustomerId, string CustomerName,
+    bool LockAllowed, bool NoticesAllowed, string ManagementModel, DateTimeOffset DispatchedAt);
+
+public sealed record FleetSummaryDto(
+    int Total, int Enrolled, int Online, int Stale, int Offline, int NeverSeen, int OpenAlerts, int PolicyVersion, int OnCurrentPolicy,
+    int OpenRecoveryCases, int Dispatched, int DispatchedEnrolled, double? EnrollmentRatePercent, int Commands24h, int FailedCommands24h,
+    double? FailedRatePercent, double? ReceiptP50Seconds, double? ReceiptP95Seconds, DateTimeOffset AsOf);
+
+// ---------- Policies (Policy Manager v1) ----------
+
+/// <summary>Null = not set at this scope (inherit). heartbeat_interval_seconds: 300–900.</summary>
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record PolicySettingsDto(int? HeartbeatIntervalSeconds, bool? LockAllowed);
+
+public sealed record CreatePolicyRequest(string Name, string Scope, Guid? ScopeTargetId, PolicySettingsDto Settings, string RolloutRing, string Reason);
+
+public sealed record UpdatePolicyRequest(PolicySettingsDto Settings, string RolloutRing, string Reason);
+
+public sealed record PolicyActionRequest(string Reason);
+
+public sealed record PolicyDto(Guid Id, string Name, int Version, string Scope, Guid? ScopeTargetId, PolicySettingsDto Settings, string RolloutRing,
+    string Status, Guid CreatedBy, DateTimeOffset CreatedAt, Guid? PublishedBy, DateTimeOffset? PublishedAt, DateTimeOffset? RetiredAt);
+
+public sealed record PolicyListDto(int CurrentVersion, IReadOnlyList<PolicyDto> Items);
+
+// ---------- Commands (ADR-0006, ADR-0010) ----------
+
+[System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
+public sealed record CreateCommandRequest(string Type, System.Text.Json.Nodes.JsonObject? Payload, string Reason, int? ExpiresInSeconds,
+    bool BusinessCriticalAcknowledged = false);
+
+public sealed record CommandDto(Guid Id, Guid CorrelationId, Guid DeviceId, string Type, string Sensitivity, string State, string Reason,
+    Guid RequestedBy, int ApprovalsRequired, int? PolicyVersion, string? KeyId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
+    DateTimeOffset? QueuedAt, DateTimeOffset? DeliveredAt, DateTimeOffset? ExecutedAt, string? ResultCode, string? ResultDetail);
+
+public sealed record CommandTransitionDto(string? From, string To, string ActorType, string ActorId, string? Reason, DateTimeOffset At);
+
+public sealed record ApprovalDto(Guid ApproverId, string Decision, string? Comment, DateTimeOffset StepUpAuthAt, DateTimeOffset DecidedAt);
+
+public sealed record CommandDetailDto(CommandDto Command, string DevicePresence, DateTimeOffset? DeviceLastSeenAt, string DeviceAssetId,
+    IReadOnlyList<CommandTransitionDto> Transitions, IReadOnlyList<ApprovalDto> Approvals,
+    System.Text.Json.Nodes.JsonObject? Receipt, System.Text.Json.Nodes.JsonObject? Result);
+
+public sealed record ApprovalRequest(string Decision, string? Comment);
+
+public sealed record CancelCommandRequest(string Reason);
+
+public sealed record AgentCommandsResponse(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Commands);

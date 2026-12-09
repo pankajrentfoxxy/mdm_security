@@ -1,0 +1,264 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Rdc.Platform;
+using Rdc.Platform.Crypto;
+using Rdc.Platform.Db;
+using Rdc.Platform.Messaging;
+using Rdc.Platform.Security;
+
+namespace Rdc.Modules.Commands;
+
+internal static class CommandsRegistration
+{
+    public static void Register(IServiceCollection s)
+    {
+        s.AddScoped<CommandMachine>();
+        s.AddScoped<ICommandQueue, CommandQueue>();
+        s.AddSingleton<CommandSignals>();
+        s.AddSingleton<IBusSubscriber>(sp => sp.GetRequiredService<CommandSignals>());
+        s.AddSingleton<ExpiryJob>();
+        s.AddHostedService(sp => sp.GetRequiredService<ExpiryJob>());
+    }
+}
+
+/// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused; wipe is never available (ADR-0006).</summary>
+internal sealed record CommandSpec(string Type, Sensitivity Sensitivity, int ApprovalsRequired, Permission RequestPermission, TimeSpan DefaultExpiry,
+    TimeSpan MaxExpiry);
+
+internal static class Catalogue
+{
+    private static readonly TimeSpan Day = TimeSpan.FromDays(1);
+
+    public static readonly IReadOnlyDictionary<string, CommandSpec> Types = new[]
+    {
+        // A4: a lock not delivered within 24 h expires.
+        new CommandSpec("session_lock", Sensitivity.Sensitive, 1, Permission.CommandRequestSensitive, Day, Day),
+        new CommandSpec("refresh_inventory", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("refresh_policy", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("collect_health", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("rotate_certificate", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
+    }.ToDictionary(x => x.Type);
+
+    /// <summary>Known but not deliverable in this build.</summary>
+    public static readonly IReadOnlyDictionary<string, string> NotAvailable = new Dictionary<string, string>
+    {
+        ["show_notice"] = "Notices arrive with templates in Phase 3.",
+    };
+
+    public static bool IsWipe(string type) => type.StartsWith("wipe", StringComparison.Ordinal);
+}
+
+/// <summary>
+/// The command state machine (ADR-0006). Every move writes an append-only transition and an audit event carrying the command's
+/// correlation ID. Callers own the transaction.
+/// </summary>
+internal sealed class CommandMachine(RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock, IKms kms,
+    IDeviceIdentityService identities, IPolicyQuery policies, IOutbox outbox)
+{
+    private static readonly Dictionary<CommandState, CommandState[]> Allowed = new()
+    {
+        [CommandState.Requested] = [CommandState.PolicyChecked, CommandState.Rejected],
+        [CommandState.PolicyChecked] = [CommandState.AwaitingApproval, CommandState.Approved, CommandState.Rejected],
+        [CommandState.AwaitingApproval] = [CommandState.Approved, CommandState.Rejected, CommandState.Cancelled, CommandState.Expired],
+        [CommandState.Approved] = [CommandState.Queued, CommandState.Rejected, CommandState.Cancelled, CommandState.Expired],
+        [CommandState.Queued] = [CommandState.Delivered, CommandState.Failed, CommandState.Cancelled, CommandState.Expired],
+        // Once the agent has receipted, only its signed result (or expiry without one) ends the command.
+        [CommandState.Delivered] = [CommandState.Executed, CommandState.Failed, CommandState.Expired],
+    };
+
+    public static bool IsTerminal(CommandState s) => !Allowed.ContainsKey(s);
+
+    public async Task StartAsync(Command c, CancellationToken ct)
+    {
+        db.Set<Command>().Add(c);
+        await RecordAsync(c, null, CommandState.Requested, null, ct);
+    }
+
+    public async Task MoveAsync(Command c, CommandState to, string? reason, CancellationToken ct)
+    {
+        if (!Allowed.TryGetValue(c.State, out var next) || !next.Contains(to))
+            throw new InvalidOperationException($"Illegal command transition {c.State} -> {to}");
+        var from = c.State;
+        c.State = to;
+        await RecordAsync(c, from, to, reason, ct);
+    }
+
+    private async Task RecordAsync(Command c, CommandState? from, CommandState to, string? reason, CancellationToken ct)
+    {
+        db.Set<CommandTransition>().Add(new CommandTransition
+        {
+            CommandId = c.Id, FromState = from, ToState = to, ActorType = actor.Type, ActorId = actor.Id, Reason = reason, At = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
+        var requestCorrelation = actor.CorrelationId;
+        actor.CorrelationId = c.CorrelationId; // one correlation ID from request to signed result
+        try
+        {
+            await audit.AppendAsync(new AuditEntry("command." + Snake.ToSnake(to.ToString()), "command", c.Id.ToString(),
+                from is null ? null : new JsonObject { ["state"] = Snake.ToSnake(from.Value.ToString()) },
+                new JsonObject { ["state"] = Snake.ToSnake(to.ToString()), ["device_id"] = c.DeviceId.ToString(), ["type"] = c.Type }, reason), ct);
+        }
+        finally { actor.CorrelationId = requestCorrelation; }
+    }
+
+    public async Task RejectAsync(Command c, string code, string detail, CancellationToken ct)
+    {
+        c.ResultCode = code;
+        c.ResultDetail = detail;
+        await MoveAsync(c, CommandState.Rejected, $"{code}: {detail}", ct);
+    }
+
+    /// <summary>APPROVED → sign (KMS, ES256 over JCS) → QUEUED + outbox dispatch, in the caller's transaction.</summary>
+    public async Task SignAndQueueAsync(Command c, CancellationToken ct)
+    {
+        var enrollment = (await identities.GetCurrentAsync([c.DeviceId], ct)).GetValueOrDefault(c.DeviceId);
+        if (enrollment is not { Status: "active" })
+        {
+            await RejectAsync(c, "device_not_enrolled", "The device has no active enrollment to sign for.", ct);
+            return;
+        }
+        var epoch = await policies.CurrentEpochAsync(ct);
+        var now = clock.GetUtcNow();
+        var keyId = kms.KeyId(KeyPurpose.CommandSigning);
+        var envelope = new JsonObject
+        {
+            ["command_id"] = c.Id.ToString(),
+            ["correlation_id"] = c.CorrelationId.ToString(),
+            ["device_id"] = c.DeviceId.ToString(),
+            ["cert_thumbprint"] = enrollment.CertThumbprint,
+            ["type"] = c.Type,
+            ["payload"] = JsonNode.Parse(c.Payload),
+            ["policy_version"] = epoch,
+            ["issued_at"] = Wire(now),
+            ["expires_at"] = Wire(c.ExpiresAt),
+            ["nonce"] = c.Nonce,
+            ["key_id"] = keyId,
+        };
+        var signature = await kms.SignAsync(KeyPurpose.CommandSigning, Encoding.UTF8.GetBytes(Jcs.Canonicalize(envelope.ToJsonString())), ct);
+        envelope["signature"] = Convert.ToBase64String(signature);
+        c.KeyId = keyId;
+        c.Signature = envelope["signature"]!.GetValue<string>();
+        c.PolicyVersion = epoch;
+        c.Envelope = envelope.ToJsonString();
+        c.QueuedAt = now;
+        await MoveAsync(c, CommandState.Queued, null, ct);
+        outbox.Enqueue("command.dispatch", new JsonObject { ["command_id"] = c.Id.ToString(), ["device_id"] = c.DeviceId.ToString() }.ToJsonString(),
+            c.CorrelationId);
+        await db.SaveChangesAsync(ct);
+    }
+
+    public static string Wire(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    public static string NewNonce() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}
+
+/// <summary>Wakes long-polls for a device on any instance when a command is dispatched to it.</summary>
+internal sealed class CommandSignals : IBusSubscriber
+{
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource> _waiters = new();
+
+    public string Type => "command.dispatch";
+
+    public void Handle(string payload)
+    {
+        var deviceId = JsonNode.Parse(payload)!["device_id"]!.GetValue<Guid>();
+        if (_waiters.TryRemove(deviceId, out var tcs)) tcs.TrySetResult();
+    }
+
+    /// <summary>Register before checking the database so a dispatch between check and wait is not lost.</summary>
+    public Task WaitHandle(Guid deviceId) =>
+        _waiters.GetOrAdd(deviceId, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
+}
+
+internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, TimeProvider clock) : ICommandQueue
+{
+    public Task<bool> HasPendingAsync(Guid deviceId, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        return db.Set<Command>().AnyAsync(c => c.DeviceId == deviceId && c.State == CommandState.Queued && c.ExpiresAt > now, ct);
+    }
+
+    public async Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT count(*)::int, (count(*) FILTER (WHERE state = 'failed'))::int,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at)),
+                   percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at))
+            FROM commands WHERE created_at >= @since
+            """;
+        var p = cmd.CreateParameter();
+        p.ParameterName = "since";
+        p.Value = since;
+        cmd.Parameters.Add(p);
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        await r.ReadAsync(ct);
+        double? D(int i) => r.IsDBNull(i) ? null : Math.Round(r.GetDouble(i), 2);
+        return new CommandStats(r.GetInt32(0), r.GetInt32(1), D(2), D(3));
+    }
+
+    public async Task FailFromAgentRejectionAsync(Guid deviceId, Guid commandId, string rejectionType, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var c = await db.Set<Command>().FromSql($"SELECT * FROM commands WHERE id = {commandId} AND device_id = {deviceId} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+        if (c is null || c.State is not (CommandState.Queued or CommandState.Delivered)) return;
+        c.ResultCode = "agent_rejected";
+        c.ResultDetail = rejectionType;
+        c.AckedAt = clock.GetUtcNow();
+        await machine.MoveAsync(c, CommandState.Failed, $"agent_rejected: {rejectionType}", ct);
+        await tx.CommitAsync(ct);
+    }
+}
+
+/// <summary>Expires non-terminal commands past expires_at (spec A4). A queued lock for an offline device simply never arrives.</summary>
+internal sealed partial class ExpiryJob(IServiceScopeFactory scopes, TimeProvider clock, ILogger<ExpiryJob> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30), clock);
+        do
+        {
+            try { await RunOnceAsync(clock.GetUtcNow(), stoppingToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogFailed(log, ex); }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    internal async Task<int> RunOnceAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+        var machine = scope.ServiceProvider.GetRequiredService<CommandMachine>();
+        var n = 0;
+        while (true)
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var batch = await db.Set<Command>().FromSql($"""
+                SELECT * FROM commands WHERE expires_at <= {now}
+                  AND state IN ('awaiting_approval','approved','queued','delivered')
+                ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
+                """).ToListAsync(ct);
+            foreach (var c in batch)
+            {
+                c.ResultCode ??= c.State == CommandState.Delivered ? "no_result_before_expiry" : "not_delivered_before_expiry";
+                await machine.MoveAsync(c, CommandState.Expired, c.ResultCode, ct);
+            }
+            await tx.CommitAsync(ct);
+            n += batch.Count;
+            if (batch.Count < 100) return n;
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Command expiry job failed")]
+    private static partial void LogFailed(ILogger logger, Exception ex);
+}

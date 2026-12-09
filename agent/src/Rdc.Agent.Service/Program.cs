@@ -24,5 +24,8 @@ builder.Services.AddWindowsService(o => o.ServiceName = AgentConfig.ServiceName)
 builder.Services.AddSingleton(settings);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<AgentWorker>();
+builder.Services.AddSingleton<SessionBridge>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SessionBridge>());
+builder.Services.AddHostedService<CommandWorker>();
 await builder.Build().RunAsync();
 return 0;

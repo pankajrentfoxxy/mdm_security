@@ -15,6 +15,8 @@ public sealed class ActorContext
     public Guid CorrelationId { get; set; } = Guid.CreateVersion7();
     public IReadOnlyList<Role> Roles { get; set; } = [];
     public bool BreakGlass { get; set; }
+    /// <summary>When the user last authenticated interactively (token auth_time); recorded on approvals as step-up evidence.</summary>
+    public DateTimeOffset? AuthTime { get; set; }
 }
 
 public sealed record AuditEntry(

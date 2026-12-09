@@ -8,6 +8,15 @@ namespace Rdc.Modules.Recovery;
 public sealed class RecoveryModule : IModule
 {
     public string Name => "Recovery";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IRecoveryQuery, RecoveryQuery>(services);
+}
+
+internal sealed class RecoveryQuery(RdcDbContext db) : IRecoveryQuery
+{
+    public Task<int> CountOpenAsync(CancellationToken ct = default) =>
+        db.Set<RecoveryCase>().CountAsync(c => c.Status != RecoveryStatus.Closed, ct);
 }
 
 internal enum RecoveryStatus { Open, UnderReview, Closed }

@@ -4,11 +4,12 @@ namespace Rdc.Agent.Core;
 
 /// <summary>
 /// What the agent remembers after enrollment. No secrets: the private key lives in the TPM / CNG key store,
-/// referenced by <see cref="KeyName"/>. File is ACL'd to SYSTEM + Administrators by the installer.
+/// referenced by <see cref="KeyName"/>. <see cref="PolicyVersion"/> = highest policy epoch the backend has reported; commands signed
+/// under an older one are refused. File is ACL'd to SYSTEM + Administrators by the installer.
 /// </summary>
 public sealed record AgentState(
     Guid DeviceId, Guid EnrollmentId, string KeyName, KeyProtection KeyProtection, string CertThumbprint, DateTimeOffset CertNotAfter,
-    string CaCertificatePem, IReadOnlyList<SigningKey> CommandSigningKeys, int IntervalSeconds, int JitterPercent)
+    string CaCertificatePem, IReadOnlyList<SigningKey> CommandSigningKeys, int IntervalSeconds, int JitterPercent, int? PolicyVersion = null)
 {
     public static AgentState? Load(string path) =>
         File.Exists(path) ? JsonSerializer.Deserialize<AgentState>(File.ReadAllText(path), Wire.Json) : null;

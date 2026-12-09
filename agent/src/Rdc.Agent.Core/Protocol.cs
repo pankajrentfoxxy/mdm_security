@@ -55,6 +55,8 @@ public sealed record EnrollResponse(Guid DeviceId, Guid EnrollmentId, string Cer
 
 public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion);
 
+public sealed record AgentCommandsResponse(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Commands);
+
 /// <summary>RFC 9457 problem from the backend; <see cref="Code"/> is stable.</summary>
 public sealed class RdcApiException(int status, string code, string? detail) : Exception($"{status} {code}: {detail}")
 {

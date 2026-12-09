@@ -19,6 +19,7 @@ internal sealed class AgentSettings
 
     public string StatePath => Path.Combine(DataDir, "state.json");
     public string QueuePath => Path.Combine(DataDir, "heartbeat-queue.json.gz");
+    public string JournalPath => Path.Combine(DataDir, "command-journal.json");
 
     public static AgentSettings From(string[] args)
     {

@@ -25,6 +25,7 @@ public sealed class IdentityService(RdcDbContext db, IAuditLog audit, ActorConte
                    ?? await ProvisionAsync(c, ct);
         actor.Id = user.Id.ToString();
         actor.UserId = user.Id;
+        actor.AuthTime = c.AuthTime;
 
         if (user.LastAuthAt is null || c.AuthTime > user.LastAuthAt)
         {

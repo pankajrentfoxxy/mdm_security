@@ -185,6 +185,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("acked_at");
 
+                    b.Property<bool>("BusinessCriticalAcknowledged")
+                        .HasColumnType("boolean")
+                        .HasColumnName("business_critical_acknowledged");
+
                     b.Property<Guid>("CorrelationId")
                         .HasColumnType("uuid")
                         .HasColumnName("correlation_id");
@@ -200,6 +204,10 @@ namespace Rdc.Api.Migrations
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
+
+                    b.Property<string>("Envelope")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("envelope");
 
                     b.Property<DateTimeOffset?>("ExecutedAt")
                         .HasColumnType("timestamp with time zone")
@@ -227,14 +235,26 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("policy_version");
 
+                    b.Property<DateTimeOffset?>("QueuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("queued_at");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("reason");
 
+                    b.Property<string>("Receipt")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("receipt");
+
                     b.Property<Guid>("RequestedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("requested_by");
+
+                    b.Property<string>("Result")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result");
 
                     b.Property<string>("ResultCode")
                         .HasColumnType("text")
@@ -1165,6 +1185,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("published_by");
 
+                    b.Property<DateTimeOffset?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
+                    b.Property<int?>("RetiredEpoch")
+                        .HasColumnType("integer")
+                        .HasColumnName("retired_epoch");
+
                     b.Property<string>("RolloutRing")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1198,7 +1226,11 @@ namespace Rdc.Api.Migrations
 
                     b.HasIndex("Name", "Version")
                         .IsUnique()
-                        .HasDatabaseName("ix_policies_name_version");
+                        .HasDatabaseName("ix_policies_name_version")
+                        .HasFilter("version > 0");
+
+                    b.HasIndex("Scope", "ScopeTargetId", "Status")
+                        .HasDatabaseName("ix_policies_scope_scope_target_id_status");
 
                     b.ToTable("policies", null, t =>
                         {
@@ -1298,6 +1330,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AgentEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("agent_event_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1337,6 +1373,10 @@ namespace Rdc.Api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_security_events");
+
+                    b.HasIndex("AgentEventId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_security_events_agent_event_id");
 
                     b.HasIndex("DeviceId", "CreatedAt")
                         .HasDatabaseName("ix_security_events_device_id_created_at");

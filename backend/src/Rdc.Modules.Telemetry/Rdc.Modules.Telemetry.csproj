@@ -4,11 +4,6 @@
     <ProjectReference Include="..\Rdc.Contracts\Rdc.Contracts.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="JsonSchema.Net" />
-    <!-- The telemetry allow-list schemas, shared byte-for-byte with the agent. -->
-    <EmbeddedResource Include="..\..\..\shared\telemetry\*.schema.json" LogicalName="%(Filename)%(Extension)" />
-  </ItemGroup>
-  <ItemGroup>
     <InternalsVisibleTo Include="Rdc.UnitTests" />
     <InternalsVisibleTo Include="Rdc.IntegrationTests" />
   </ItemGroup>

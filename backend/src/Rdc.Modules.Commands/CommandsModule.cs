@@ -8,6 +8,15 @@ namespace Rdc.Modules.Commands;
 public sealed class CommandsModule : IModule
 {
     public string Name => "Commands";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        CommandsRegistration.Register(services);
+
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
+    {
+        CommandEndpoints.Map(app);
+        AgentCommandEndpoints.Map(app);
+    }
 }
 
 /// <summary>PRD lifecycle plus REJECTED and CANCELLED (ADR-0006). Terminal: Executed, Failed, Expired, Rejected, Cancelled.</summary>
@@ -42,6 +51,14 @@ internal sealed class Command
     public DateTimeOffset? ExecutedAt { get; set; }
     public string? ResultCode { get; set; }
     public string? ResultDetail { get; set; }
+    /// <summary>Requester ticked "this device is business-critical, I understand the impact" (lock only).</summary>
+    public bool BusinessCriticalAcknowledged { get; set; }
+    public DateTimeOffset? QueuedAt { get; set; }
+    /// <summary>The signed envelope exactly as delivered (ADR-0003, ADR-0010).</summary>
+    public string? Envelope { get; set; }
+    /// <summary>The agent's signed receipt / result messages, kept as evidence.</summary>
+    public string? Receipt { get; set; }
+    public string? Result { get; set; }
 }
 
 internal sealed class CommandTransition : IAppendOnly
@@ -62,6 +79,9 @@ internal sealed class CommandConfig : IEntityTypeConfiguration<Command>
     {
         b.ToTable("commands", t => t.HasCheckConstraint("ck_commands_reason_min_len", "char_length(btrim(reason)) >= 10"));
         b.Property(x => x.Payload).HasColumnType("jsonb");
+        b.Property(x => x.Envelope).HasColumnType("jsonb");
+        b.Property(x => x.Receipt).HasColumnType("jsonb");
+        b.Property(x => x.Result).HasColumnType("jsonb");
         b.HasIndex(x => x.Nonce).IsUnique();
         b.HasIndex(x => new { x.DeviceId, x.State });
         b.HasIndex(x => x.CorrelationId);

@@ -18,6 +18,8 @@ internal enum SecurityEventType
 {
     AgentMissing, ServiceStopped, ServiceUnhealthy, SignatureMismatch, CertInvalid, ReplayRejected,
     WrongDeviceRejected, ExpiredRejected, ClockSkew, UnenrolledTelemetry, UpdateFailed,
+    /// <summary>Phase 2 additions (ADR-0010): the agent refused an unknown command type / a command signed for an older policy.</summary>
+    UnknownTypeRejected, StalePolicyRejected,
 }
 
 internal enum Severity { Low, Medium, High, Critical }
@@ -33,6 +35,8 @@ internal sealed class SecurityEvent
     public EventSource Source { get; set; }
     public required string Details { get; set; }
     public bool? SignatureValid { get; set; }
+    /// <summary>Agent-generated id, for idempotent re-sends.</summary>
+    public Guid? AgentEventId { get; set; }
     public AlertStatus Status { get; set; } = AlertStatus.Open;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -45,5 +49,6 @@ internal sealed class SecurityEventConfig : IEntityTypeConfiguration<SecurityEve
         b.Property(x => x.Details).HasColumnType("jsonb");
         b.HasIndex(x => new { x.Status, x.Type });
         b.HasIndex(x => new { x.DeviceId, x.CreatedAt });
+        b.HasIndex(x => x.AgentEventId).IsUnique();
     }
 }

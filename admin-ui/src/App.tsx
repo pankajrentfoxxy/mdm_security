@@ -4,15 +4,18 @@ import { Alert, AppShell, Badge, Button, Group, Loader, NavLink, Stack, Table, T
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { DeviceDetail, DeviceList, QcScreen } from './Devices';
+import { CommandCenter, CommandDetail } from './Commands';
+import { FleetOverview, PolicyManager } from './Fleet';
 import { accessToken, login, logout } from './auth';
 import { formatIst } from './time';
 
-type Page = 'home' | 'devices' | 'qc' | 'audit' | 'users';
+type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'audit' | 'users';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [page, setPage] = useState<Page>('home');
   const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [commandId, setCommandId] = useState<string | null>(null);
   useEffect(() => void accessToken().then((t) => setSignedIn(!!t)), []);
 
   const me = useQuery({
@@ -45,7 +48,10 @@ export function App() {
       </AppShell.Header>
       <AppShell.Navbar p="xs" component="nav" aria-label="Main">
         <NavLink label="Home" active={page === 'home'} onClick={() => setPage('home')} />
+        {perms.has('fleet_read') && <NavLink label="Fleet Overview" active={page === 'fleet'} onClick={() => setPage('fleet')} />}
         {perms.has('device_read') && <NavLink label="Devices" active={page === 'devices'} onClick={() => { setPage('devices'); setDeviceId(null); }} />}
+        {perms.has('command_read') && <NavLink label="Command Center" active={page === 'commands'} onClick={() => { setPage('commands'); setCommandId(null); }} />}
+        {perms.has('policy_read') && <NavLink label="Policy Manager" active={page === 'policies'} onClick={() => setPage('policies')} />}
         {perms.has('qc_sign_off') && <NavLink label="Enrollment and QC" active={page === 'qc'} onClick={() => setPage('qc')} />}
         {perms.has('audit_read') && <NavLink label="Audit Explorer" active={page === 'audit'} onClick={() => setPage('audit')} />}
         {perms.has('users_read') && <NavLink label="Users and Roles" active={page === 'users'} onClick={() => setPage('users')} />}
@@ -55,7 +61,11 @@ export function App() {
         {me.error && <ErrorBox error={me.error} />}
         {me.data && page === 'home' && <Home me={me.data} />}
         {me.data && page === 'devices' && !deviceId && <DeviceList canRegister={perms.has('device_register')} onOpen={setDeviceId} />}
-        {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} onBack={() => setDeviceId(null)} />}
+        {me.data && page === 'fleet' && <FleetOverview />}
+        {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} perms={perms} onBack={() => setDeviceId(null)} />}
+        {me.data && page === 'commands' && !commandId && <CommandCenter onOpen={setCommandId} />}
+        {me.data && page === 'commands' && commandId && <CommandDetail id={commandId} me={me.data} perms={perms} onBack={() => setCommandId(null)} />}
+        {me.data && page === 'policies' && <PolicyManager me={me.data} perms={perms} />}
         {me.data && page === 'qc' && <QcScreen canCreateToken={perms.has('enrollment_token_create')} />}
         {me.data && page === 'audit' && <AuditExplorer />}
         {me.data && page === 'users' && <Users />}

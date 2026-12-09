@@ -8,14 +8,18 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Rdc.Agent.Core;
 
-// Simulator v1: headless fake agents. Registers devices through the admin API, enrolls each with its own key + CSR,
+// Simulator: headless fake agents. Registers devices through the admin API, enrolls each with its own key + CSR,
 // then sends heartbeats over real mTLS and reports latency. Uses the agent's own protocol code (Rdc.Agent.Core).
+// With --commands N, every device also long-polls for commands and runs them through the agent's own CommandProcessor
+// (validation, journal, signed receipt/result); a requester issues N refresh_inventory commands and receipt latency is reported.
+// Then the forged-command scenarios run: wrong device, replay, tampered signature, expired — each must be refused with a
+// security event.
 //
-//   rdc-sim --devices 50 --minutes 5 --interval-seconds 30
+//   rdc-sim --devices 50 --minutes 5 --interval-seconds 30 [--commands 100 --requester dev-itsupport]
 //           [--admin http://localhost:5080/] [--agent https://localhost:5443/] [--oidc http://localhost:8081/default/]
 //           [--operator dev-operator] [--insecure-dev-tls]
 //
-// The operator token comes from the dev mock OIDC (client_credentials). Never point this at production.
+// Tokens come from the dev mock OIDC (client_credentials). Never point this at production.
 
 var opt = Options.Parse(args);
 using var admin = new HttpClient { BaseAddress = opt.Admin };
@@ -35,6 +39,7 @@ Console.WriteLine($"Enrolled {devices.Count}/{opt.Devices} in {sw.Elapsed.TotalS
 var latencies = new ConcurrentBag<double>();
 var errors = new ConcurrentDictionary<string, int>();
 using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(opt.Minutes));
+var commandRun = opt.Commands > 0 ? CommandRun.Start(opt, devices.ToList(), stop.Token) : null;
 await Task.WhenAll(devices.Select(d => Task.Run(async () =>
 {
     var api = new RdcClient(d.Http);
@@ -62,8 +67,9 @@ var total = sorted.Length + errors.Values.Sum();
 Console.WriteLine($"Heartbeats ok: {sorted.Length}, errors: {errors.Values.Sum()} ({(total == 0 ? 0 : 100.0 * errors.Values.Sum() / total):F2}%)");
 Console.WriteLine($"Latency ms p50 {P(0.50):F1}  p95 {P(0.95):F1}  p99 {P(0.99):F1}  max {(sorted.Length > 0 ? sorted[^1] : double.NaN):F1}");
 foreach (var (code, n) in errors) Console.WriteLine($"  {code}: {n}");
+var commandsOk = commandRun is null || await commandRun.ReportAsync();
 foreach (var d in devices) d.Http.Dispose();
-return errors.IsEmpty && sorted.Length > 0 ? 0 : 1;
+return errors.IsEmpty && sorted.Length > 0 && commandsOk ? 0 : 1;
 
 static HeartbeatPayload Heartbeat() => new("sim-1.0.0", "Windows 11 Pro", "10.0.22631.4460", Environment.TickCount64 / 1000,
     PowerSource.Ac, 80, NetworkType.Wired, ServiceHealth.Healthy, null, DateTimeOffset.UtcNow);
@@ -87,7 +93,8 @@ static async Task<SimDevice> EnrollAsync(HttpClient admin, Options opt, string s
     using var withKey = pub.CopyWithPrivateKey(key);
     // Windows TLS cannot use ephemeral CNG keys directly; round-trip through PKCS#12 (in memory only).
     var cert = X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pkcs12), null);
-    return new SimDevice(enrolled.DeviceId, Agent(opt, cert));
+    var signer = ECDsa.Create(key.ExportParameters(includePrivateParameters: true));
+    return new SimDevice(enrolled.DeviceId, Agent(opt, cert), signer, Convert.ToHexString(SHA256.HashData(pub.RawData)), enrolled.CommandSigningKeys);
 }
 
 static HttpClient Agent(Options opt, X509Certificate2? cert)
@@ -97,7 +104,7 @@ static HttpClient Agent(Options opt, X509Certificate2? cert)
     if (opt.InsecureDevTls)
         ssl.RemoteCertificateValidationCallback = static (_, c, _, e) =>
             e == SslPolicyErrors.None || (e == SslPolicyErrors.RemoteCertificateChainErrors && c?.Subject == "CN=localhost");
-    return new HttpClient(new SocketsHttpHandler { SslOptions = ssl }) { BaseAddress = opt.AgentEndpoint, Timeout = TimeSpan.FromSeconds(30) };
+    return new HttpClient(new SocketsHttpHandler { SslOptions = ssl }) { BaseAddress = opt.AgentEndpoint, Timeout = TimeSpan.FromSeconds(40) };
 }
 
 static async Task<JsonElement> PostAsync(HttpClient http, string path, object? body, CancellationToken ct)
@@ -109,20 +116,26 @@ static async Task<JsonElement> PostAsync(HttpClient http, string path, object? b
     return resp.IsSuccessStatusCode ? json : throw new InvalidOperationException($"{path}: {(int)resp.StatusCode} {json}");
 }
 
-static async Task<string> DevTokenAsync(Options opt)
+static Task<string> DevTokenAsync(Options opt) => DevToken.GetAsync(opt, opt.Operator);
+
+internal static class DevToken
 {
-    using var http = new HttpClient();
-    using var resp = await http.PostAsync(new Uri(opt.Oidc, "token"), new FormUrlEncodedContent(new Dictionary<string, string>
+    public static async Task<string> GetAsync(Options opt, string client)
     {
-        ["grant_type"] = "client_credentials", ["client_id"] = opt.Operator, ["client_secret"] = "dev", ["scope"] = "openid",
+        using var http = new HttpClient();
+        using var resp = await http.PostAsync(new Uri(opt.Oidc, "token"), new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+        ["grant_type"] = "client_credentials", ["client_id"] = client, ["client_secret"] = "dev", ["scope"] = "openid",
     }));
     resp.EnsureSuccessStatusCode();
     return (await resp.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("access_token").GetString()!;
+    }
 }
 
-internal sealed record SimDevice(Guid Id, HttpClient Http);
+internal sealed record SimDevice(Guid Id, HttpClient Http, ECDsa Key, string CertThumbprint, IReadOnlyList<SigningKey> SigningKeys);
 
-internal sealed record Options(Uri Admin, Uri AgentEndpoint, Uri Oidc, string Operator, int Devices, double Minutes, int IntervalSeconds, bool InsecureDevTls)
+internal sealed record Options(Uri Admin, Uri AgentEndpoint, Uri Oidc, string Operator, int Devices, double Minutes, int IntervalSeconds, bool InsecureDevTls,
+    int Commands, string Requester)
 {
     public static Options Parse(string[] a)
     {
@@ -133,6 +146,7 @@ internal sealed record Options(Uri Admin, Uri AgentEndpoint, Uri Oidc, string Op
         return new Options(new Uri(Arg("--admin", "http://localhost:5080/")), agent, new Uri(Arg("--oidc", "http://localhost:8081/default/")),
             Arg("--operator", "dev-operator"), int.Parse(Arg("--devices", "10"), System.Globalization.CultureInfo.InvariantCulture),
             double.Parse(Arg("--minutes", "1"), System.Globalization.CultureInfo.InvariantCulture),
-            int.Parse(Arg("--interval-seconds", "30"), System.Globalization.CultureInfo.InvariantCulture), insecure);
+            int.Parse(Arg("--interval-seconds", "30"), System.Globalization.CultureInfo.InvariantCulture), insecure,
+            int.Parse(Arg("--commands", "0"), System.Globalization.CultureInfo.InvariantCulture), Arg("--requester", "dev-itsupport"));
     }
 }

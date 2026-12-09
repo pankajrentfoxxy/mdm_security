@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <!-- One RFC 8785 implementation for signer and verifier (ADR-0003): the backend's, compiled in. -->
+    <Compile Include="..\..\..\backend\src\Rdc.Platform\Crypto\Jcs.cs" Link="Jcs.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Rdc.Agent.Core.Tests" />
   </ItemGroup>
 </Project>

@@ -12,5 +12,6 @@
     <ProjectReference Include="..\..\src\Rdc.Agent.Core\Rdc.Agent.Core.csproj" />
     <!-- The same allow-list the backend enforces. -->
     <None Include="..\..\..\shared\telemetry\*.schema.json" Link="schemas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\shared\protocol\*.schema.json" Link="schemas\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

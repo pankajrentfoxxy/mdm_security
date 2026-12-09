@@ -38,9 +38,15 @@ internal static class DevicesRegistration
 
 internal sealed class DeviceRegistry(RdcDbContext db) : IDeviceRegistry
 {
-    public async Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default) =>
-        await db.Set<Device>().AsNoTracking().Where(d => d.Id == deviceId).Select(d => new DeviceRef(d.Id, d.RentfoxxyAssetId, d.SerialNumber,
-            d.Manufacturer, d.Model, Snake.ToSnake(d.LifecycleState.ToString()), d.CurrentEnrollmentId)).FirstOrDefaultAsync(ct);
+    public async Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default)
+    {
+        var d = await db.Set<Device>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == deviceId, ct);
+        if (d is null) return null;
+        var contract = await db.Set<Assignment>().AsNoTracking().Where(a => a.DeviceId == deviceId && a.Status == AssignmentStatus.Active)
+            .Select(a => (Guid?)a.ContractId).FirstOrDefaultAsync(ct);
+        return new DeviceRef(d.Id, d.RentfoxxyAssetId, d.SerialNumber, d.Manufacturer, d.Model, Snake.ToSnake(d.LifecycleState.ToString()),
+            d.CurrentEnrollmentId, d.BusinessCritical, Snake.ToSnake(d.Presence.ToString()), d.LastSeenAt, contract);
+    }
 
     public async Task<bool> TransitionAsync(Guid deviceId, IReadOnlyCollection<string> from, string to, CancellationToken ct = default)
     {

@@ -50,9 +50,9 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
             var delay = TimeSpan.Zero;
             try
             {
-                if (state.NeedsRenewal(clock.GetUtcNow())) await RenewAsync(api, state, ct);
+                if (state.NeedsRenewal(clock.GetUtcNow())) LogRenewed(log, await RenewAsync(settings, api, state, ct));
 
-                var hb = Collectors.Heartbeat(ServiceHealth.Healthy, null, clock);
+                var hb = Collectors.Heartbeat(ServiceHealth.Healthy, state.PolicyVersion, clock);
                 HeartbeatResponse resp;
                 try
                 {
@@ -65,8 +65,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                     throw;
                 }
                 failures = 0;
-                if (resp.NextIntervalSeconds != state.IntervalSeconds || resp.JitterPercent != state.JitterPercent)
-                    (state = state with { IntervalSeconds = resp.NextIntervalSeconds, JitterPercent = resp.JitterPercent }).Save(settings.StatePath);
+                state = ApplyHeartbeatResponse(settings, resp);
 
                 var backlog = queue.Peek();
                 if (backlog.Count > 0)
@@ -99,9 +98,20 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
         mtls?.Dispose();
     }
 
-    private static double Sample() => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1_000_000) / 1_000_000.0;
+    /// <summary>Interval, jitter and policy epoch from the backend. Re-reads state: the command worker may have saved it meanwhile.</summary>
+    internal static AgentState ApplyHeartbeatResponse(AgentSettings settings, HeartbeatResponse resp)
+    {
+        var state = AgentState.Load(settings.StatePath)!;
+        var policy = resp.PolicyVersion is { } p && p > (state.PolicyVersion ?? 0) ? p : state.PolicyVersion;
+        if (resp.NextIntervalSeconds == state.IntervalSeconds && resp.JitterPercent == state.JitterPercent && policy == state.PolicyVersion) return state;
+        var updated = state with { IntervalSeconds = resp.NextIntervalSeconds, JitterPercent = resp.JitterPercent, PolicyVersion = policy };
+        updated.Save(settings.StatePath);
+        return updated;
+    }
 
-    private static bool IsOffline(Exception e) =>
+    internal static double Sample() => System.Security.Cryptography.RandomNumberGenerator.GetInt32(1_000_000) / 1_000_000.0;
+
+    internal static bool IsOffline(Exception e) =>
         e is HttpRequestException or TaskCanceledException { InnerException: TimeoutException } or RdcApiException { Status: >= 500 };
 
     private async Task<AgentState?> TryEnrollAsync(CancellationToken ct)
@@ -147,7 +157,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
         }
     }
 
-    private async Task RenewAsync(RdcClient api, AgentState state, CancellationToken ct)
+    internal static async Task<DateTimeOffset> RenewAsync(AgentSettings settings, RdcClient api, AgentState state, CancellationToken ct)
     {
         var keyName = $"RDC-Device-{Guid.NewGuid():N}";
         var (key, protection) = DeviceKey.Create(keyName, settings.MachineScope);
@@ -164,11 +174,13 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
             DeviceKey.Remove(old.CertThumbprint, settings.MachineScope);
             try { DeviceKey.Open(old.KeyName, old.KeyProtection, settings.MachineScope).Key.Delete(); }
             catch (System.Security.Cryptography.CryptographicException) { }
-            LogRenewed(log, resp.CertNotAfter);
+            return resp.CertNotAfter;
         }
     }
 
-    private HttpClient Http(X509Certificate2? clientCert)
+    private HttpClient Http(X509Certificate2? clientCert) => Http(settings, clientCert, TimeSpan.FromSeconds(30));
+
+    internal static HttpClient Http(AgentSettings settings, X509Certificate2? clientCert, TimeSpan timeout)
     {
         var ssl = new SslClientAuthenticationOptions(); // protocol: OS default (TLS 1.3 where Windows supports it, else 1.2)
         if (clientCert is not null) ssl.ClientCertificates = [clientCert];
@@ -178,7 +190,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
         return new HttpClient(new SocketsHttpHandler { SslOptions = ssl, PooledConnectionLifetime = TimeSpan.FromMinutes(15) })
         {
             BaseAddress = settings.Config.AgentEndpoint,
-            Timeout = TimeSpan.FromSeconds(30),
+            Timeout = timeout,
         };
     }
 

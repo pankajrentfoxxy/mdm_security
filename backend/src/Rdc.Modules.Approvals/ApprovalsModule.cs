@@ -8,6 +8,29 @@ namespace Rdc.Modules.Approvals;
 public sealed class ApprovalsModule : IModule
 {
     public string Name => "Approvals";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IApprovalStore, ApprovalStore>(services);
+}
+
+internal sealed class ApprovalStore(RdcDbContext db, TimeProvider clock) : IApprovalStore
+{
+    public async Task<bool> TryRecordAsync(Guid commandId, Guid approverId, bool approved, string? comment, DateTimeOffset stepUpAuthAt,
+        CancellationToken ct = default)
+    {
+        if (await db.Set<Approval>().AnyAsync(a => a.CommandId == commandId && a.ApproverId == approverId, ct)) return false;
+        db.Set<Approval>().Add(new Approval
+        {
+            CommandId = commandId, ApproverId = approverId, Decision = approved ? ApprovalDecision.Approved : ApprovalDecision.Rejected,
+            Comment = comment, StepUpAuthAt = stepUpAuthAt, DecidedAt = clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<IReadOnlyList<ApprovalRecord>> ListAsync(Guid commandId, CancellationToken ct = default) =>
+        await db.Set<Approval>().AsNoTracking().Where(a => a.CommandId == commandId).OrderBy(a => a.DecidedAt)
+            .Select(a => new ApprovalRecord(a.ApproverId, a.Decision == ApprovalDecision.Approved, a.Comment, a.StepUpAuthAt, a.DecidedAt)).ToListAsync(ct);
 }
 
 internal enum ApprovalDecision { Approved, Rejected }

@@ -6,7 +6,8 @@ namespace Rdc.Platform;
 // Cross-module contracts. Modules never reference each other (ADR-0001); one module implements a port,
 // others consume it. Values are plain strings/records so no entity type leaks across modules.
 
-public sealed record DeviceRef(Guid Id, string AssetId, string SerialNumber, string Manufacturer, string Model, string LifecycleState, Guid? CurrentEnrollmentId);
+public sealed record DeviceRef(Guid Id, string AssetId, string SerialNumber, string Manufacturer, string Model, string LifecycleState, Guid? CurrentEnrollmentId,
+    bool BusinessCritical = false, string Presence = "never_seen", DateTimeOffset? LastSeenAt = null, Guid? ActiveContractId = null);
 
 public sealed record HardwareInfo(string Manufacturer, string Model, string? TpmVersion, string? BiosVendor);
 
@@ -46,6 +47,8 @@ public interface ITelemetryQuery
     Task<IReadOnlyDictionary<Guid, HeartbeatSummary>> LatestHeartbeatsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
     Task<(DateTimeOffset CapturedAt, JsonNode Payload)?> LatestInventoryAsync(Guid deviceId, CancellationToken ct = default);
     Task<IReadOnlyList<HeartbeatBucket>> HourlyBucketsAsync(Guid deviceId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
+    /// <summary>Devices whose latest heartbeat (last 35 days) reports policy_version_applied ≥ <paramref name="epoch"/>.</summary>
+    Task<int> CountOnPolicyAsync(int epoch, CancellationToken ct = default);
 }
 
 /// <summary>Implemented by Security. Raising an event never triggers a command (no punitive automation).</summary>
@@ -53,7 +56,56 @@ public interface ISecurityEvents
 {
     /// <param name="type">snake_case SecurityEvent type, e.g. "unenrolled_telemetry".</param>
     Task RaiseAsync(string type, string severity, Guid? deviceId, JsonObject details, bool? signatureValid = null, CancellationToken ct = default);
-    Task<int> CountOpenAsync(Guid deviceId, CancellationToken ct = default);
+    /// <param name="deviceId">null = whole fleet.</param>
+    Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default);
+}
+
+/// <summary>Contract + customer terms as RDC knows them (mirrored from the CRM; manual entry until Phase 3). Implemented by Erp.</summary>
+public sealed record ContractTerms(Guid ContractId, string ErpContractId, string Status, Guid CustomerId, string CustomerName,
+    bool LockAllowed, bool NoticesAllowed, bool ManagementDisclosed, string ManagementModel, string? SupportContact);
+
+public interface ICustomerDirectory
+{
+    Task<ContractTerms?> GetContractAsync(Guid contractId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Effective policy for a device. <see cref="Epoch"/> is a global counter bumped by every publish or retire, so it only ever
+/// increases; agents refuse commands signed with an epoch older than the one they applied. Implemented by Policies.
+/// </summary>
+public sealed record EffectivePolicy(int Epoch, int? HeartbeatIntervalSeconds, bool LockAllowed, IReadOnlyList<Guid> PolicyIds);
+
+public interface IPolicyQuery
+{
+    Task<int> CurrentEpochAsync(CancellationToken ct = default);
+    Task<EffectivePolicy> EffectiveAsync(Guid deviceId, Guid? customerId, CancellationToken ct = default);
+}
+
+public sealed record CommandStats(int Total, int Failed, double? ReceiptP50Seconds, double? ReceiptP95Seconds);
+
+/// <summary>Implemented by Commands.</summary>
+public interface ICommandQueue
+{
+    Task<bool> HasPendingAsync(Guid deviceId, CancellationToken ct = default);
+    Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default);
+    /// <summary>The agent refused a command it received (signed security event). Fails it so it is not redelivered forever.</summary>
+    Task FailFromAgentRejectionAsync(Guid deviceId, Guid commandId, string rejectionType, CancellationToken ct = default);
+}
+
+public sealed record ApprovalRecord(Guid ApproverId, bool Approved, string? Comment, DateTimeOffset StepUpAuthAt, DateTimeOffset DecidedAt);
+
+/// <summary>Implemented by Approvals. Runs inside the caller's transaction; the DB refuses self-approval (rdc_approvals_no_self_approval).</summary>
+public interface IApprovalStore
+{
+    /// <returns>false if this approver already decided on this command.</returns>
+    Task<bool> TryRecordAsync(Guid commandId, Guid approverId, bool approved, string? comment, DateTimeOffset stepUpAuthAt, CancellationToken ct = default);
+    Task<IReadOnlyList<ApprovalRecord>> ListAsync(Guid commandId, CancellationToken ct = default);
+}
+
+/// <summary>Implemented by Recovery.</summary>
+public interface IRecoveryQuery
+{
+    Task<int> CountOpenAsync(CancellationToken ct = default);
 }
 
 /// <summary>The authenticated device for the current agent request (set by the agent auth middleware).</summary>

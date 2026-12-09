@@ -7,6 +7,11 @@ namespace Rdc.Modules.Erp;
 public sealed class ErpModule : IModule
 {
     public string Name => "Erp";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        ErpRegistration.Register(services);
+
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => ErpEndpoints.Map(app);
 }
 
 /// <summary>D2: how the customer manages the laptop alongside RDC.</summary>

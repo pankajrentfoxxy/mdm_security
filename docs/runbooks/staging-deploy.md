@@ -3,7 +3,7 @@
 Design: ADR-0024. Files: `deploy/staging/`.
 
 ## First time
-1. DNS: `A devisafe → 187.77.187.213` (done).
+1. DNS: `A devisafe → 187.77.187.213`. All of this first-time setup was done on 2026-12-10 (release 5cdc789). The server also hosts DeviceSure, the RentFoxxy CRM and portals, Lokii, Work-plus and others: change nothing of theirs.
 2. From the developer machine (Docker running, SSH key authorised for the server): `deploy/staging/deploy.sh root@187.77.187.213`.
    The first run copies the files and stops, asking for setup.
 3. On the server: `cd /opt/devisafe && CERT_EMAIL=<email for Let's Encrypt notices> ./setup.sh`.
@@ -11,8 +11,8 @@ Design: ADR-0024. Files: `deploy/staging/`.
    If Hostinger's panel firewall is on, also allow TCP 8443 there.
 4. Run `deploy.sh` again: ships the images, migrates and starts the stack.
 5. First accounts (on the server; each prints a one-time setup link):
-   `docker compose run --rm api --create-owner platform <email> "<name>"` (Platform Owner) and
-   `docker compose run --rm api --create-owner rentfoxxy <email> "<name>"` (tenant owner). Open
+   `docker compose run --rm -T api --create-owner platform <email> "<name>"` (Platform Owner) and
+   `docker compose run --rm -T api --create-owner rentfoxxy <email> "<name>"` (tenant owner). Open
    `https://devisafe.devicesure.in/setup?token=<token>` to set the password and authenticator.
 
 ## Every later deploy

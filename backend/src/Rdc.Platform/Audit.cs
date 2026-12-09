@@ -17,6 +17,24 @@ public sealed class ActorContext
     public bool BreakGlass { get; set; }
     /// <summary>When the user last authenticated interactively (token auth_time); recorded on approvals as step-up evidence.</summary>
     public DateTimeOffset? AuthTime { get; set; }
+    /// <summary>Set when a platform user acts inside a tenant under an approved, time-boxed support grant. Flags every audit row.</summary>
+    public Guid? SupportGrantId { get; set; }
+    /// <summary>The signed-in user belongs to the platform (operator) tenant.</summary>
+    public bool IsPlatformUser { get; set; }
+
+    public void CopyTo(ActorContext other)
+    {
+        other.Type = Type;
+        other.Id = Id;
+        other.UserId = UserId;
+        other.Ip = Ip;
+        other.CorrelationId = CorrelationId;
+        other.Roles = Roles;
+        other.BreakGlass = BreakGlass;
+        other.AuthTime = AuthTime;
+        other.SupportGrantId = SupportGrantId;
+        other.IsPlatformUser = IsPlatformUser;
+    }
 }
 
 public sealed record AuditEntry(

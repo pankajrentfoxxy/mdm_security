@@ -54,12 +54,16 @@ internal sealed class BreakGlassActivationConfig : IEntityTypeConfiguration<Brea
 }
 
 /// <summary>Seeds the sealed accounts named in Identity:BreakGlassAccounts as disabled break-glass users. It never enables them.</summary>
-internal sealed class SeedBreakGlassAccounts(IServiceScopeFactory scopes, IOptions<BreakGlassAccounts> accounts) : IHostedService
+internal sealed class SeedBreakGlassAccounts(IServiceScopeFactory scopes, IOptions<BreakGlassAccounts> accounts, Microsoft.Extensions.Configuration.IConfiguration config)
+    : IHostedService
 {
     public async Task StartAsync(CancellationToken ct)
     {
         if (accounts.Value.Accounts.Count == 0) return;
         await using var scope = scopes.CreateAsyncScope();
+        // Configured accounts belong to the static IdP's tenant. Other tenants' break-glass accounts are per tenant (same flow, same table).
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(
+            Microsoft.Extensions.Configuration.ConfigurationBinder.GetValue<Guid?>(config, "Auth:TenantId") ?? TenantContext.RentFoxxyTenantId);
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditLog>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);

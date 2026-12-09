@@ -91,6 +91,37 @@ public partial class ArchitectureTests
         Assert.Empty(hits);
     }
 
+    /// <summary>M1 (ADR-0015): nothing may switch the tenant filter off. The operator's cross-tenant reads go through audited SQL functions.</summary>
+    [Fact]
+    public void No_query_bypasses_the_tenant_filter()
+    {
+        var root = RepoRoot();
+        var hits = Directory.EnumerateFiles(Path.Combine(root, "backend", "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f).Contains("IgnoreQueryFilters", StringComparison.Ordinal))
+            .Select(f => Path.GetRelativePath(root, f)).ToList();
+        Assert.True(hits.Count == 0, "Tenant filter bypassed in:\n" + string.Join('\n', hits));
+    }
+
+    /// <summary>Every table is tenant-owned (filter + RLS) unless it is one of the reviewed platform tables; the RLS list matches the model.</summary>
+    [Fact]
+    public void Every_table_is_tenant_scoped_or_a_reviewed_platform_table()
+    {
+        using var db = new DesignTimeFactory().CreateDbContext([]);
+        var types = db.Model.GetEntityTypes().ToList();
+        var platform = types.Where(t => !Rdc.Platform.Db.RdcDbContext.IsTenantOwned(t)).Select(t => t.GetTableName()).Order().ToList();
+        Assert.Equal(["identity_providers", "support_grants", "tenants"], platform);
+        var tenantTables = types.Where(Rdc.Platform.Db.RdcDbContext.IsTenantOwned).Select(t => t.GetTableName()!).Order().ToList();
+        Assert.Equal(tenantTables, Rdc.Api.Migrations.TenancyProtections.TenantTables.Order().ToList());
+        // Unique indexes are per tenant and foreign keys between tenant tables include tenant_id.
+        foreach (var t in types.Where(Rdc.Platform.Db.RdcDbContext.IsTenantOwned))
+        {
+            Assert.All(t.GetIndexes(), i => Assert.Equal("TenantId", i.Properties[0].Name));
+            Assert.All(t.GetForeignKeys().Where(f => Rdc.Platform.Db.RdcDbContext.IsTenantOwned(f.PrincipalEntityType)),
+                f => Assert.Contains(f.Properties, p => p.Name == "TenantId"));
+        }
+    }
+
     [GeneratedRegex(@"Map(Post|Put|Get|Delete)\(""[^""]*wipe", RegexOptions.IgnoreCase)]
     private static partial Regex WipeRoute();
 

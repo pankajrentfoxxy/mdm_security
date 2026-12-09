@@ -30,6 +30,8 @@ internal sealed class AuditEvent : IAppendOnly
     public string? After { get; set; }
     public string? Reason { get; set; }
     public bool BreakGlass { get; set; }
+    /// <summary>Set when a platform user acted under a tenant-approved support grant (shown to the tenant).</summary>
+    public Guid? SupportGrantId { get; set; }
     public required string PrevHash { get; set; }
     public required string Hash { get; set; }
 }
@@ -41,7 +43,7 @@ internal static class AuditHasher
     /// <summary>Postgres timestamptz keeps microseconds; truncate so the stored value hashes identically.</summary>
     public static DateTimeOffset ToMicros(DateTimeOffset t) => new(t.UtcTicks - t.UtcTicks % 10, TimeSpan.Zero);
 
-    /// <summary>hash = SHA-256(prev_hash || JCS(event)), hex lower-case.</summary>
+    /// <summary>hash = SHA-256(prev_hash || JCS(event)), hex lower-case. One chain per tenant (ADR-0015): prev is the tenant's latest row.</summary>
     public static string Compute(string prevHash, AuditEvent e)
     {
         var canonical = new JsonObject
@@ -60,6 +62,8 @@ internal static class AuditHasher
             ["reason"] = e.Reason,
             ["break_glass"] = e.BreakGlass,
         };
+        // Added in M1; omitted when null so every pre-M1 hash still verifies.
+        if (e.SupportGrantId is { } g) canonical["support_grant_id"] = g.ToString();
         var bytes = Encoding.UTF8.GetBytes(prevHash + Jcs.Canonicalize(canonical.ToJsonString()));
         return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }

@@ -35,6 +35,13 @@ public enum Permission
     UsersRead,
     RolesManage,
     SystemConfig,
+    /// <summary>Tenant admin: approve a platform support grant into this tenant.</summary>
+    SupportGrantApprove,
+    // Platform (operator) permissions. Only roles held in the platform tenant carry them.
+    PlatformTenantsRead,
+    PlatformTenantsManage,
+    PlatformSupportRequest,
+    PlatformAuditRead,
 }
 
 /// <summary>
@@ -52,10 +59,10 @@ public static class Rbac
             Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead, Permission.AuditRead,
             Permission.AuditExport, Permission.ErpSyncRead, Permission.UsersRead,
         ],
-        [Role.ItSupport] =
+        [Role.Technician] =
         [
-            Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.CommandRead, Permission.PolicyRead,
-            Permission.CommandRequestRoutine, Permission.SecurityEventRead,
+            Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.DeviceRegister, Permission.EnrollmentTokenCreate,
+            Permission.QcSignOff, Permission.CommandRead, Permission.PolicyRead, Permission.CommandRequestRoutine, Permission.SecurityEventRead,
         ],
         [Role.Operations] =
         [
@@ -83,12 +90,34 @@ public static class Rbac
             Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead, Permission.SecurityEventManage,
             Permission.AuditRead, Permission.DecommissionVerify,
         ],
-        [Role.PlatformAdmin] =
+        [Role.TenantAdmin] =
         [
-            Permission.SelfRead, Permission.UsersRead, Permission.RolesManage, Permission.SystemConfig,
+            Permission.SelfRead, Permission.UsersRead, Permission.RolesManage, Permission.SystemConfig, Permission.SupportGrantApprove,
             Permission.ErpSyncRead, Permission.ErpSyncManage,
         ],
+        [Role.TenantOwner] =
+        [
+            Permission.SelfRead, Permission.FleetRead, Permission.UsersRead, Permission.RolesManage, Permission.SystemConfig,
+            Permission.SupportGrantApprove, Permission.AuditRead, Permission.ErpSyncRead, Permission.ErpSyncManage,
+        ],
+        [Role.Support] =
+        [
+            Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.CommandRead, Permission.PolicyRead,
+            Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead,
+        ],
+        [Role.PlatformOwner] =
+        [
+            Permission.SelfRead, Permission.UsersRead, Permission.RolesManage, Permission.PlatformTenantsRead, Permission.PlatformTenantsManage,
+            Permission.PlatformSupportRequest, Permission.PlatformAuditRead, Permission.AuditRead,
+        ],
+        [Role.PlatformSupport] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformSupportRequest],
+        [Role.PlatformCompliance] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformAuditRead, Permission.AuditRead],
     };
+
+    public static readonly IReadOnlySet<Role> PlatformRoles = new HashSet<Role> { Role.PlatformOwner, Role.PlatformSupport, Role.PlatformCompliance };
+
+    /// <summary>Platform roles count only in the platform tenant; tenant roles only in a vendor tenant.</summary>
+    public static bool FitsTenant(Role role, bool platformTenant) => PlatformRoles.Contains(role) == platformTenant;
 
     public static bool Allows(IEnumerable<Role> roles, Permission p) => roles.Any(r => Matrix[r].Contains(p));
 

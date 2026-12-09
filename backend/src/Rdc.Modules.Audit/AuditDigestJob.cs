@@ -40,7 +40,9 @@ internal sealed partial class AuditDigestJob(IServiceScopeFactory scopes, IOptio
             await Task.Delay(next - now, clock, stoppingToken);
             try
             {
-                await RunForDayAsync(DateOnly.FromDateTime(next.UtcDateTime.AddDays(-1)), stoppingToken);
+                var day = DateOnly.FromDateTime(next.UtcDateTime.AddDays(-1));
+                foreach (var tenantId in await TenantScopes.ActiveTenantIdsAsync(scopes, stoppingToken))
+                    await RunForDayAsync(tenantId, day, stoppingToken); // one chain, one export and one digest per tenant
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -49,10 +51,11 @@ internal sealed partial class AuditDigestJob(IServiceScopeFactory scopes, IOptio
         }
     }
 
-    internal async Task<JsonObject> RunForDayAsync(DateOnly day, CancellationToken ct)
+    internal async Task<JsonObject> RunForDayAsync(Guid tenantId, DateOnly day, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var sp = scope.ServiceProvider;
+        sp.GetRequiredService<TenantContext>().Set(tenantId);
         var db = sp.GetRequiredService<RdcDbContext>();
         var store = sp.GetRequiredService<IObjectStore>();
         var kms = sp.GetRequiredService<IKms>();
@@ -74,11 +77,12 @@ internal sealed partial class AuditDigestJob(IServiceScopeFactory scopes, IOptio
             lastHash = e.Hash;
         }
 
-        var prefix = $"audit/{day.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}";
+        var prefix = $"tenants/{tenantId}/audit/{day.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture)}";
         await store.PutAsync($"{prefix}/events.ndjson", Encoding.UTF8.GetBytes(sb.ToString()), "application/x-ndjson", ct);
 
         var digest = new JsonObject
         {
+            ["tenant_id"] = tenantId.ToString(),
             ["date"] = day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["event_count"] = count,
             ["first_seq"] = count == 0 ? null : firstSeq,

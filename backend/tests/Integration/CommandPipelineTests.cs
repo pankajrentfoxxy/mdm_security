@@ -102,7 +102,7 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
     public async Task Catalogue_and_roles_gate_requests()
     {
         var dev = await DispatchedAsync();
-        var itSupport = await UserAsync(Role.ItSupport);
+        var itSupport = await UserAsync(Role.Technician);
         var ops = await UserAsync(Role.Operations);
         var admin = await UserAsync(Role.SecurityAdmin);
 
@@ -128,7 +128,7 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
     public async Task Offline_device_receives_a_queued_command_only_after_reconnect_and_only_before_expiry()
     {
         var dev = await DispatchedAsync();
-        var it = await UserAsync(Role.ItSupport);
+        var it = await UserAsync(Role.Technician);
         var early = await Ok<CommandDto>(await RequestAsync(it, dev.Id, "collect_health"));
         var late = await Ok<CommandDto>(await RequestAsync(it, dev.Id, "refresh_inventory", expires: 300));
 
@@ -158,7 +158,7 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
     public async Task Long_poll_wakes_when_a_command_is_dispatched()
     {
         var dev = await DispatchedAsync();
-        var it = await UserAsync(Role.ItSupport);
+        var it = await UserAsync(Role.Technician);
         var sw = Stopwatch.StartNew();
         var poll = PollAsync(dev, wait: 20);
         await Task.Delay(500);
@@ -173,7 +173,7 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
     {
         var dev = await DispatchedAsync();
         var other = await DispatchedAsync();
-        var it = await UserAsync(Role.ItSupport);
+        var it = await UserAsync(Role.Technician);
         var cmd = await Ok<CommandDto>(await RequestAsync(it, dev.Id, "refresh_inventory"));
 
         var forged = Receipt(cmd.Id, dev);
@@ -204,8 +204,8 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
     public async Task Cancel_withdraws_before_delivery_only()
     {
         var dev = await DispatchedAsync();
-        var it = await UserAsync(Role.ItSupport);
-        var stranger = await UserAsync(Role.ItSupport);
+        var it = await UserAsync(Role.Technician);
+        var stranger = await UserAsync(Role.Technician);
         var a = await Ok<CommandDto>(await RequestAsync(it, dev.Id, "refresh_inventory"));
         Assert.Equal(HttpStatusCode.Forbidden, (await stranger.PostAsJsonAsync($"/v1/commands/{a.Id}/cancel", new CancelCommandRequest("not mine to cancel"), Json)).StatusCode);
         Assert.Equal("cancelled", (await Ok<CommandDto>(await it.PostAsJsonAsync($"/v1/commands/{a.Id}/cancel", new CancelCommandRequest("raised against wrong device"), Json))).State);

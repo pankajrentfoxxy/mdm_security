@@ -50,8 +50,8 @@ internal static class ErpSyncEndpoints
         if (SchemaGate.Check(SchemaGate.ErpEvent, body) is { } invalid) return invalid;
         var id = body.GetProperty("message_id").GetGuid();
         var inserted = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO erp_event_inbox (message_id, source, type, payload, occurred_at, received_at, status, attempts)
-            VALUES ({id}, 'crm', {body.GetProperty("type").GetString()}, {body.GetRawText()}::jsonb, {body.GetProperty("occurred_at").GetDateTimeOffset()},
+            INSERT INTO erp_event_inbox (message_id, tenant_id, source, type, payload, occurred_at, received_at, status, attempts)
+            VALUES ({id}, current_setting('rdc.tenant_id')::uuid, 'crm', {body.GetProperty("type").GetString()}, {body.GetRawText()}::jsonb, {body.GetProperty("occurred_at").GetDateTimeOffset()},
                     {clock.GetUtcNow()}, 'received', 0)
             ON CONFLICT (message_id) DO NOTHING
             """, ct);
@@ -186,8 +186,9 @@ internal static class ErpSyncEndpoints
         return TypedResults.Ok(ToDto(m));
     }
 
-    private static async Task<IResult> Reconcile(ErpWorker worker, CancellationToken ct)
+    private static async Task<IResult> Reconcile(ErpWorker worker, TenantContext tenant, IOptions<ErpOptions> options, CancellationToken ct)
     {
+        if (tenant.Required != options.Value.TenantId) return Problems.Of(409, "erp_not_connected", "This organisation has no CRM connector yet.");
         var run = await worker.ReconcileAsync(ct);
         return TypedResults.Ok(new { run.Id, run.Checked, run.Mismatches, run.Error, run.FinishedAt });
     }

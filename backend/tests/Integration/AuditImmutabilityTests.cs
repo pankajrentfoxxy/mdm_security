@@ -15,7 +15,7 @@ public class AuditImmutabilityTests(RdcFixture f)
 
     private async Task WriteSomeAuditAsync()
     {
-        await using var scope = f.Factory.Services.CreateAsyncScope();
+        await using var scope = f.TenantScope();
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync();
         await scope.ServiceProvider.GetRequiredService<IAuditLog>().AppendAsync(new AuditEntry("test.event", "test", Guid.NewGuid().ToString(),
@@ -52,7 +52,7 @@ public class AuditImmutabilityTests(RdcFixture f)
     public async Task Even_the_schema_owner_is_stopped_by_the_trigger(string sql)
     {
         await WriteSomeAuditAsync();
-        var e = await SqlFails(f.OwnerCs, sql);
+        var e = await SqlFails(f.OwnerTenantCs, sql);
         Assert.Contains("append-only", e.MessageText, StringComparison.Ordinal);
     }
 
@@ -60,7 +60,7 @@ public class AuditImmutabilityTests(RdcFixture f)
     public async Task Ef_refuses_to_modify_append_only_entities()
     {
         await WriteSomeAuditAsync();
-        await using var scope = f.Factory.Services.CreateAsyncScope();
+        await using var scope = f.TenantScope();
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var entityType = db.Model.GetEntityTypes().Single(t => t.GetTableName() == "audit_events").ClrType;
         var row = await ((IQueryable<object>)typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!
@@ -74,7 +74,7 @@ public class AuditImmutabilityTests(RdcFixture f)
     [Fact]
     public async Task Audit_append_outside_a_transaction_is_refused()
     {
-        await using var scope = f.Factory.Services.CreateAsyncScope();
+        await using var scope = f.TenantScope();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             scope.ServiceProvider.GetRequiredService<IAuditLog>().AppendAsync(new AuditEntry("x", "y", null)));
     }
@@ -98,14 +98,14 @@ public class AuditImmutabilityTests(RdcFixture f)
         await using var c = new NpgsqlConnection(f.SuperCs);
         await c.OpenAsync();
         string? originalReason;
-        await using (var read = new NpgsqlCommand("SELECT reason FROM audit_events ORDER BY seq LIMIT 1", c))
+        await using (var read = new NpgsqlCommand("SELECT reason FROM audit_events WHERE tenant_id = '0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01' ORDER BY seq LIMIT 1", c))
             originalReason = await read.ExecuteScalarAsync() as string;
 
         await using (var tx = await c.BeginTransactionAsync())
         {
             await using var cmd = new NpgsqlCommand("""
                 ALTER TABLE audit_events DISABLE TRIGGER trg_audit_events_append_only;
-                UPDATE audit_events SET reason = 'tampered' WHERE seq = (SELECT min(seq) FROM audit_events) RETURNING seq;
+                UPDATE audit_events SET reason = 'tampered' WHERE seq = (SELECT min(seq) FROM audit_events WHERE tenant_id = '0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01') RETURNING seq;
                 """, c, tx);
             var tamperedSeq = (long)(await cmd.ExecuteScalarAsync())!;
 
@@ -118,7 +118,7 @@ public class AuditImmutabilityTests(RdcFixture f)
         }
 
         await using (var repair = new NpgsqlCommand("""
-            UPDATE audit_events SET reason = @r WHERE seq = (SELECT min(seq) FROM audit_events);
+            UPDATE audit_events SET reason = @r WHERE seq = (SELECT min(seq) FROM audit_events WHERE tenant_id = '0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01');
             ALTER TABLE audit_events ENABLE TRIGGER trg_audit_events_append_only;
             """, c))
         {
@@ -135,11 +135,11 @@ public class AuditImmutabilityTests(RdcFixture f)
     {
         var requester = Guid.NewGuid();
         var commandId = Guid.NewGuid();
-        await using var c = new NpgsqlConnection(f.AppCs);
+        await using var c = new NpgsqlConnection(f.AppTenantCs);
         await c.OpenAsync();
         await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO commands (id, correlation_id, device_id, type, payload, reason, requested_by, sensitivity, state, nonce, expires_at, created_at)
-            VALUES (@id, @id, @id, 'session_lock', '{}', 'integration test reason', @req, 'sensitive', 'awaiting_approval', @nonce, now() + interval '1 day', now())
+            INSERT INTO commands (id, tenant_id, correlation_id, device_id, type, payload, reason, requested_by, sensitivity, state, nonce, expires_at, created_at)
+            VALUES (@id, current_setting('rdc.tenant_id')::uuid, @id, @id, 'session_lock', '{}', 'integration test reason', @req, 'sensitive', 'awaiting_approval', @nonce, now() + interval '1 day', now())
             """, c))
         {
             cmd.Parameters.AddWithValue("id", commandId);
@@ -149,8 +149,8 @@ public class AuditImmutabilityTests(RdcFixture f)
         }
 
         await using var approve = new NpgsqlCommand("""
-            INSERT INTO approvals (id, command_id, approver_id, decision, step_up_auth_at, decided_at)
-            VALUES (gen_random_uuid(), @cmd, @req, 'approved', now(), now())
+            INSERT INTO approvals (id, tenant_id, command_id, approver_id, decision, step_up_auth_at, decided_at)
+            VALUES (gen_random_uuid(), current_setting('rdc.tenant_id')::uuid, @cmd, @req, 'approved', now(), now())
             """, c);
         approve.Parameters.AddWithValue("cmd", commandId);
         approve.Parameters.AddWithValue("req", requester);
@@ -163,19 +163,19 @@ public class AuditImmutabilityTests(RdcFixture f)
     public async Task Terminal_commands_never_change_and_commands_are_never_deleted()
     {
         var id = Guid.NewGuid();
-        await using var c = new NpgsqlConnection(f.OwnerCs);
+        await using var c = new NpgsqlConnection(f.OwnerTenantCs);
         await c.OpenAsync();
         await using (var cmd = new NpgsqlCommand("""
-            INSERT INTO commands (id, correlation_id, device_id, type, payload, reason, requested_by, sensitivity, state, nonce, expires_at, created_at)
-            VALUES (@id, @id, @id, 'refresh_inventory', '{}', 'integration test reason', @id, 'standard', 'executed', @id::text, now(), now())
+            INSERT INTO commands (id, tenant_id, correlation_id, device_id, type, payload, reason, requested_by, sensitivity, state, nonce, expires_at, created_at)
+            VALUES (@id, current_setting('rdc.tenant_id')::uuid, @id, @id, 'refresh_inventory', '{}', 'integration test reason', @id, 'standard', 'executed', @id::text, now(), now())
             """, c))
         {
             cmd.Parameters.AddWithValue("id", id);
             await cmd.ExecuteNonQueryAsync();
         }
-        var e = await SqlFails(f.OwnerCs, $"UPDATE commands SET state = 'queued' WHERE id = '{id}'");
+        var e = await SqlFails(f.OwnerTenantCs, $"UPDATE commands SET state = 'queued' WHERE id = '{id}'");
         Assert.Contains("terminal", e.MessageText, StringComparison.Ordinal);
-        e = await SqlFails(f.OwnerCs, $"DELETE FROM commands WHERE id = '{id}'");
+        e = await SqlFails(f.OwnerTenantCs, $"DELETE FROM commands WHERE id = '{id}'");
         Assert.Contains("never deleted", e.MessageText, StringComparison.Ordinal);
     }
 }

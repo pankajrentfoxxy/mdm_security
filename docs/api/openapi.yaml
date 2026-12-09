@@ -15,6 +15,101 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MeDto'
+  /v1/users:
+    post:
+      tags:
+        - Identity
+      summary: Invites a built-in account. The setup token is shown once; hand it to the person out of band.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedUserDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    get:
+      tags:
+        - Identity
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOfUserDto'
+  '/v1/platform/tenants/{id}/owner-invitations':
+    post:
+      tags:
+        - Platform
+      summary: Invites the first Tenant Owner of a tenant (built-in account). The setup token is shown once.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteOwnerRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedUserDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   '/v1/role-assignments/{id}/revoke':
     post:
       tags:
@@ -398,29 +493,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
-  /v1/users:
-    get:
-      tags:
-        - Identity
-      parameters:
-        - name: cursor
-          in: query
-          schema:
-            type: string
-            format: uuid
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            format: int32
-            default: 50
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PageOfUserDto'
   '/v1/users/{id}/role-assignments':
     post:
       tags:
@@ -612,6 +684,269 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BreakGlassActivationDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: 'Built-in account sign-in: email + password + TOTP code. Returns an 8-hour access token. Signing in again is the step-up.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '429':
+          description: Too Many Requests
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/auth/setup:
+    post:
+      tags:
+        - Auth
+      summary: 'First sign-in with the one-time setup token: set the password and get the TOTP secret (shown once).'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SetupResponse'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/auth/setup/verify:
+    post:
+      tags:
+        - Auth
+      summary: Confirms the authenticator app with one code. Sign-in works only after this.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupVerifyRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/support-grants:
+    post:
+      tags:
+        - Platform
+      summary: Asks a tenant for 4 hours of read-only access. The tenant id names whom to ask; nothing is accessible until a tenant admin approves.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSupportGrantRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportGrantDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    get:
+      tags:
+        - Platform
+      summary: Your support grants. An active one is used by sending its id in X-Rdc-Support-Grant (the tenant switcher).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportGrantDto'
+  /v1/support-grants:
+    get:
+      tags:
+        - Tenant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupportGrantDto'
+  '/v1/support-grants/{id}/approve':
+    post:
+      tags:
+        - Tenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportGrantDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/support-grants/{id}/reject':
+    post:
+      tags:
+        - Tenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportGrantDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/support-grants/{id}/revoke':
+    post:
+      tags:
+        - Tenant
+      summary: Ends an active grant now.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportGrantDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
         '409':
           description: Conflict
           content:
@@ -895,6 +1230,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/HeartbeatBucketDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   '/v1/devices/{id}/qc-signoff':
     post:
       tags:
@@ -1571,6 +1912,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/ContractDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
     post:
       tags:
         - Customers
@@ -1988,6 +2335,229 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '409':
           description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/tenants:
+    get:
+      tags:
+        - Platform
+      summary: All tenants with active device counts (cross-tenant read through an audited platform function).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TenantDto'
+    post:
+      tags:
+        - Platform
+      summary: 'Creates a tenant and its keys (signing, device CA, unlock root).'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTenantRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/tenants/{id}/suspend':
+    post:
+      tags:
+        - Platform
+      summary: 'Freezes the tenant: no command is delivered or requested and no device enrolls until reactivated. Visible in the tenant''s audit.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/platform/tenants/{id}/reactivate':
+    post:
+      tags:
+        - Platform
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/serial-conflicts:
+    get:
+      tags:
+        - Platform
+      summary: BIOS serials enrolled in more than one tenant (possible resale or fraud).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SerialConflictDto'
+  /v1/tenant:
+    get:
+      tags:
+        - Tenant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDto'
+    put:
+      tags:
+        - Tenant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTenantSettingsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/tenant/identity-providers:
+    get:
+      tags:
+        - Tenant
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IdentityProviderDto'
+    post:
+      tags:
+        - Tenant
+      summary: Adds the tenant's own OIDC issuer (single sign-on).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIdentityProviderRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityProviderDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/tenant/identity-providers/{id}/disable':
+    post:
+      tags:
+        - Tenant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentityProviderDto'
+        '404':
+          description: Not Found
           content:
             application/problem+json:
               schema:
@@ -2579,6 +3149,22 @@ components:
             - string
         reason:
           type: string
+    CreateIdentityProviderRequest:
+      required:
+        - issuer
+        - audience
+        - display_name
+        - reason
+      type: object
+      properties:
+        issuer:
+          type: string
+        audience:
+          type: string
+        display_name:
+          type: string
+        reason:
+          type: string
     CreateNoticeTemplateRequest:
       required:
         - name
@@ -2642,6 +3228,78 @@ components:
             - string
         reason:
           type: string
+    CreateTenantRequest:
+      required:
+        - slug
+        - legal_name
+        - display_name
+        - registration_no
+        - gstin
+        - plan
+        - device_quota
+        - support_contact
+        - reason
+      type: object
+      properties:
+        slug:
+          type: string
+        legal_name:
+          type: string
+        display_name:
+          type: string
+        registration_no:
+          type:
+            - 'null'
+            - string
+        gstin:
+          type:
+            - 'null'
+            - string
+        plan:
+          type: string
+        device_quota:
+          type: integer
+          format: int32
+        support_contact:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
+    CreateUserRequest:
+      required:
+        - email
+        - display_name
+        - reason
+      type: object
+      properties:
+        email:
+          type: string
+        display_name:
+          type: string
+        reason:
+          type: string
+    CreatedUserDto:
+      required:
+        - id
+        - email
+        - display_name
+        - setup_token
+        - setup_expires_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+        setup_token:
+          type: string
+        setup_expires_at:
+          type: string
+          format: date-time
     CustomerDto:
       required:
         - id
@@ -3251,6 +3909,43 @@ components:
             - 'null'
             - integer
           format: int32
+    IdentityProviderDto:
+      required:
+        - id
+        - issuer
+        - audience
+        - display_name
+        - status
+        - created_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        issuer:
+          type: string
+        audience:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    InviteOwnerRequest:
+      required:
+        - email
+        - display_name
+        - reason
+      type: object
+      properties:
+        email:
+          type: string
+        display_name:
+          type: string
+        reason:
+          type: string
     JsonArray:
       type: array
     JsonNode: { }
@@ -3301,6 +3996,39 @@ components:
           format: int32
         os_supported:
           type: boolean
+    LoginRequest:
+      required:
+        - organisation
+        - email
+        - password
+        - code
+      type: object
+      properties:
+        organisation:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        code:
+          type: string
+    LoginResponse:
+      required:
+        - access_token
+        - expires_at
+        - tenant_slug
+        - tenant_display_name
+      type: object
+      properties:
+        access_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        tenant_slug:
+          type: string
+        tenant_display_name:
+          type: string
     MeDto:
       required:
         - id
@@ -3329,6 +4057,38 @@ components:
         as_of:
           type: string
           format: date-time
+        tenant:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/MeTenantDto'
+        support_grant_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+    MeTenantDto:
+      required:
+        - id
+        - slug
+        - display_name
+        - plan
+        - status
+        - is_platform
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        display_name:
+          type: string
+        plan:
+          type: string
+        status:
+          type: string
+        is_platform:
+          type: boolean
     MismatchDto:
       required:
         - id
@@ -3877,6 +4637,17 @@ components:
         key_protection:
           type: string
       additionalProperties: false
+    RequestSupportGrantRequest:
+      required:
+        - target_tenant_id
+        - reason
+      type: object
+      properties:
+        target_tenant_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
     RevokeRoleRequest:
       required:
         - reason
@@ -3887,12 +4658,17 @@ components:
     Role:
       enum:
         - auditor
-        - it_support
+        - technician
         - operations
         - finance
         - security_admin
         - security_approver
-        - platform_admin
+        - tenant_admin
+        - tenant_owner
+        - support
+        - platform_owner
+        - platform_support
+        - platform_compliance
     RoleAssignmentDto:
       required:
         - id
@@ -3964,6 +4740,23 @@ components:
         created_at:
           type: string
           format: date-time
+    SerialConflictDto:
+      required:
+        - serial_number
+        - tenant_count
+        - tenant_ids
+      type: object
+      properties:
+        serial_number:
+          type: string
+        tenant_count:
+          type: integer
+          format: int32
+        tenant_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
     SetUserStatusRequest:
       required:
         - status
@@ -3973,6 +4766,36 @@ components:
         status:
           type: string
         reason:
+          type: string
+    SetupRequest:
+      required:
+        - setup_token
+        - password
+      type: object
+      properties:
+        setup_token:
+          type: string
+        password:
+          type: string
+    SetupResponse:
+      required:
+        - otpauth_uri
+        - secret
+      type: object
+      properties:
+        otpauth_uri:
+          type: string
+        secret:
+          type: string
+    SetupVerifyRequest:
+      required:
+        - setup_token
+        - code
+      type: object
+      properties:
+        setup_token:
+          type: string
+        code:
           type: string
     SigningKeyDto:
       required:
@@ -3997,6 +4820,136 @@ components:
             - 'null'
             - string
           format: date-time
+    SupportGrantDto:
+      required:
+        - id
+        - tenant_id
+        - tenant_name
+        - requested_by
+        - requested_by_email
+        - reason
+        - status
+        - requested_at
+        - decided_by
+        - decided_at
+        - expires_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        tenant_name:
+          type:
+            - 'null'
+            - string
+        requested_by:
+          type: string
+          format: uuid
+        requested_by_email:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+        decided_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        decided_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    TenantActionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    TenantDto:
+      required:
+        - id
+        - slug
+        - legal_name
+        - display_name
+        - registration_no
+        - gstin
+        - kyc_status
+        - plan
+        - device_quota
+        - region
+        - support_contact
+        - devicesure_org_id
+        - status
+        - suspended_reason
+        - is_platform
+        - created_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        legal_name:
+          type: string
+        display_name:
+          type: string
+        registration_no:
+          type:
+            - 'null'
+            - string
+        gstin:
+          type:
+            - 'null'
+            - string
+        kyc_status:
+          type: string
+        plan:
+          type: string
+        device_quota:
+          type: integer
+          format: int32
+        region:
+          type: string
+        support_contact:
+          type:
+            - 'null'
+            - string
+        devicesure_org_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        status:
+          type: string
+        suspended_reason:
+          type:
+            - 'null'
+            - string
+        is_platform:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        active_devices:
+          type:
+            - 'null'
+            - integer
+          format: int64
     UpdateDeviceRequest:
       required:
         - manufacturer
@@ -4045,6 +4998,21 @@ components:
           type: string
         reason:
           type: string
+    UpdateTenantSettingsRequest:
+      required:
+        - display_name
+        - support_contact
+        - reason
+      type: object
+      properties:
+        display_name:
+          type: string
+        support_contact:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
     UserDto:
       required:
         - id
@@ -4078,6 +5046,7 @@ components:
             $ref: '#/components/schemas/RoleAssignmentDto'
 tags:
   - name: Identity
+  - name: Platform
   - name: Fleet
   - name: Devices
   - name: Enrollment
@@ -4085,6 +5054,8 @@ tags:
   - name: Commands
   - name: Customers
   - name: Security
+  - name: Auth
+  - name: Tenant
   - name: Audit
   - name: Policies
   - name: Notices

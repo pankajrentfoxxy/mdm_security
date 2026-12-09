@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Rdc.Modules.Erp\Rdc.Modules.Erp.csproj" />
     <ProjectReference Include="..\Rdc.Modules.Security\Rdc.Modules.Security.csproj" />
     <ProjectReference Include="..\Rdc.Modules.Recovery\Rdc.Modules.Recovery.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Tenancy\Rdc.Modules.Tenancy.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rdc.IntegrationTests" />

@@ -62,6 +62,9 @@ public static class ErpSignature
         var actor = ctx.RequestServices.GetRequiredService<ActorContext>();
         actor.Type = ActorType.Erp;
         actor.Id = "crm";
+        // The credential decides the tenant (M1: one CRM, Erp:TenantId, default RentFoxxy). Per-tenant connectors arrive in M4.
+        var tenantId = ctx.RequestServices.GetRequiredService<IConfiguration>().GetValue<Guid?>("Erp:TenantId") ?? Db.TenantContext.RentFoxxyTenantId;
+        ctx.RequestServices.GetRequiredService<Db.TenantContext>().Set(tenantId);
         return await next(inv);
     }
 }

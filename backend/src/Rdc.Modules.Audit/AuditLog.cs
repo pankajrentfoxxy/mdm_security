@@ -5,19 +5,17 @@ using Rdc.Platform.Db;
 
 namespace Rdc.Modules.Audit;
 
-internal sealed class AuditLog(RdcDbContext db, ActorContext actor, TimeProvider clock) : IAuditLog
+internal sealed class AuditLog(RdcDbContext db, ActorContext actor, TenantContext tenant, TimeProvider clock) : IAuditLog
 {
-    // Arbitrary constant key for pg_advisory_xact_lock that serialises chain appends.
-    private const long ChainLockKey = 0x5244_4341_5544_4954; // "RDCAUDIT"
-
     public async Task AppendAsync(AuditEntry entry, CancellationToken ct = default)
     {
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Audit append must run inside the business transaction.");
 
-        // ponytail: one global lock serialises all audited writes until commit. Fine for admin-rate
-        // traffic at 5k devices; if it becomes a bottleneck, batch appends via a single writer queue.
-        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({ChainLockKey})", ct);
+        // ponytail: one lock per tenant chain serialises that tenant's audited writes until commit. Fine at admin-rate traffic;
+        // if it becomes a bottleneck, batch appends via a single writer queue.
+        var lockKey = $"rdc.audit:{tenant.Required}";
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))", ct);
 
         var prev = await db.Set<AuditEvent>().OrderByDescending(e => e.Seq).Select(e => e.Hash).FirstOrDefaultAsync(ct)
                    ?? AuditHasher.Genesis;
@@ -36,6 +34,7 @@ internal sealed class AuditLog(RdcDbContext db, ActorContext actor, TimeProvider
             After = entry.After?.ToJsonString(),
             Reason = entry.Reason,
             BreakGlass = actor.BreakGlass,
+            SupportGrantId = actor.SupportGrantId,
             PrevHash = prev,
             Hash = "",
         };
@@ -45,6 +44,7 @@ internal sealed class AuditLog(RdcDbContext db, ActorContext actor, TimeProvider
     }
 }
 
+/// <summary>Verifies the current tenant's chain (the EF filter and RLS restrict the walk to it).</summary>
 internal sealed class AuditChainVerifier(RdcDbContext db, TimeProvider clock)
 {
     public async Task<ChainStatusDto> VerifyAsync(CancellationToken ct = default)

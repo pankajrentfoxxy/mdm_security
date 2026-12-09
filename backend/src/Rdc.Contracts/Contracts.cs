@@ -2,21 +2,31 @@ using System.Text.Json.Nodes;
 
 namespace Rdc.Contracts;
 
+/// <summary>Tenant roles (granted inside a vendor tenant) and platform roles (operator tenant only). ADR-0017.</summary>
 public enum Role
 {
     Auditor,
-    ItSupport,
+    Technician,
     Operations,
     Finance,
     SecurityAdmin,
     SecurityApprover,
-    PlatformAdmin,
+    TenantAdmin,
+    TenantOwner,
+    Support,
+    PlatformOwner,
+    PlatformSupport,
+    PlatformCompliance,
 }
 
 /// <summary>Cursor page. next_cursor is null on the last page.</summary>
 public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor);
 
-public sealed record MeDto(Guid Id, string Email, string DisplayName, IReadOnlyList<Role> Roles, IReadOnlyList<string> Permissions, DateTimeOffset AsOf);
+public sealed record MeDto(Guid Id, string Email, string DisplayName, IReadOnlyList<Role> Roles, IReadOnlyList<string> Permissions, DateTimeOffset AsOf,
+    MeTenantDto? Tenant = null, Guid? SupportGrantId = null);
+
+/// <summary>The tenant the session acts in. For a platform user under a support grant: the customer tenant.</summary>
+public sealed record MeTenantDto(Guid Id, string Slug, string DisplayName, string Plan, string Status, bool IsPlatform);
 
 public sealed record RoleAssignmentDto(Guid Id, Role Role, Guid GrantedBy, DateTimeOffset GrantedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt);
 
@@ -211,3 +221,47 @@ public sealed record BreakGlassDecisionRequest(string Reason);
 
 public sealed record BreakGlassActivationDto(Guid Id, Guid UserId, string Subject, IReadOnlyList<Role> Roles, string Status, string Reason, Guid RequestedBy,
     DateTimeOffset RequestedAt, Guid? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? EndedAt);
+
+// ---- Tenancy (M1) ----
+
+public sealed record TenantDto(Guid Id, string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string KycStatus,
+    string Plan, int DeviceQuota, string Region, string? SupportContact, Guid? DevicesureOrgId, string Status, string? SuspendedReason, bool IsPlatform,
+    DateTimeOffset CreatedAt, long? ActiveDevices = null);
+
+public sealed record CreateTenantRequest(string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string Plan,
+    int DeviceQuota, string? SupportContact, string Reason);
+
+public sealed record TenantActionRequest(string Reason);
+
+public sealed record UpdateTenantSettingsRequest(string DisplayName, string? SupportContact, string Reason);
+
+public sealed record IdentityProviderDto(Guid Id, string Issuer, string Audience, string DisplayName, string Status, DateTimeOffset CreatedAt);
+
+public sealed record CreateIdentityProviderRequest(string Issuer, string Audience, string DisplayName, string Reason);
+
+/// <summary>Same BIOS serial enrolled in more than one tenant: possible resale or fraud, for operator review.</summary>
+public sealed record SerialConflictDto(string SerialNumber, int TenantCount, IReadOnlyList<Guid> TenantIds);
+
+// ---- Built-in accounts and support grants (M1) ----
+
+public sealed record CreateUserRequest(string Email, string DisplayName, string Reason);
+
+public sealed record CreatedUserDto(Guid Id, string Email, string DisplayName, string SetupToken, DateTimeOffset SetupExpiresAt);
+
+public sealed record SetupRequest(string SetupToken, string Password);
+
+public sealed record SetupResponse(string OtpauthUri, string Secret);
+
+public sealed record SetupVerifyRequest(string SetupToken, string Code);
+
+public sealed record LoginRequest(string Organisation, string Email, string Password, string Code);
+
+public sealed record LoginResponse(string AccessToken, DateTimeOffset ExpiresAt, string TenantSlug, string TenantDisplayName);
+
+public sealed record InviteOwnerRequest(string Email, string DisplayName, string Reason);
+
+/// <summary>target_tenant_id names whom to ask; the caller still acts in the platform tenant until the grant is approved.</summary>
+public sealed record RequestSupportGrantRequest(Guid TargetTenantId, string Reason);
+
+public sealed record SupportGrantDto(Guid Id, Guid TenantId, string? TenantName, Guid RequestedBy, string RequestedByEmail, string Reason, string Status,
+    DateTimeOffset RequestedAt, Guid? DecidedBy, DateTimeOffset? DecidedAt, DateTimeOffset? ExpiresAt);

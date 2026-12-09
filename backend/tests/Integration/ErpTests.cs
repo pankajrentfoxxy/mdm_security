@@ -62,7 +62,7 @@ public sealed class ErpTests(RdcFixture fixture) : PipelineTestBase(fixture)
         Assert.Equal("invalid_signature", await Code(await PostSigned(e, "wrong-secret-wrong-secret-wrong-secret!")));
         Assert.Equal("invalid_signature", await Code(await PostSigned(e, ts: DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds())));
         // A user's bearer token is not an ERP credential, even a Platform Admin's.
-        var admin = await UserAsync(Role.PlatformAdmin);
+        var admin = await UserAsync(Role.TenantAdmin);
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.PostAsJsonAsync("/v1/erp/events", e)).StatusCode);
         // And the ERP credential opens nothing but the ERP endpoints.
         var t = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

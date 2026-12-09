@@ -27,6 +27,11 @@ public sealed class ErpOptions
     public int PresenceMinIntervalMinutes { get; set; } = 15;
     public int ReconcileEveryMinutes { get; set; } = 60;
     public bool ManualEntry { get; set; } = true;
+    /// <summary>
+    /// M1: the one tenant whose CRM these secrets belong to (RentFoxxy). Per-tenant connectors with their own credentials come in M4.
+    /// The ERP credential is what decides the tenant, never a field in the request.
+    /// </summary>
+    public Guid TenantId { get; set; } = TenantContext.RentFoxxyTenantId;
 }
 
 /// <summary>RDC → CRM events. The row is written in the caller's transaction (outbox pattern); <see cref="ErpWorker"/> delivers it.</summary>
@@ -259,9 +264,16 @@ internal sealed partial class ErpWorker(IServiceScopeFactory scopes, IHttpClient
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
+    private AsyncServiceScope ErpScope()
+    {
+        var scope = scopes.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(options.Value.TenantId);
+        return scope;
+    }
+
     internal async Task<int> RetryInboxAsync(CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = ErpScope();
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var now = clock.GetUtcNow();
         var stuck = now.AddMinutes(-1); // Received but never finished (process crashed mid-request)
@@ -277,7 +289,7 @@ internal sealed partial class ErpWorker(IServiceScopeFactory scopes, IHttpClient
     {
         var o = options.Value;
         if (o.CrmBaseUrl is null || string.IsNullOrEmpty(o.OutboundSecret)) return 0;
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = ErpScope();
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var now = clock.GetUtcNow();
         var due = await db.Set<ErpOutboxMessage>()
@@ -334,7 +346,7 @@ internal sealed partial class ErpWorker(IServiceScopeFactory scopes, IHttpClient
     internal async Task<ReconciliationRun> ReconcileAsync(CancellationToken ct)
     {
         var o = options.Value;
-        await using var scope = scopes.CreateAsyncScope();
+        await using var scope = ErpScope();
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var assets = scope.ServiceProvider.GetRequiredService<IAssetSync>();
         var run = new ReconciliationRun { StartedAt = clock.GetUtcNow() };

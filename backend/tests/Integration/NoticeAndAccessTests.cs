@@ -108,7 +108,7 @@ public sealed class NoticeAndAccessTests(RdcFixture fixture) : PipelineTestBase(
         var unpublished = await NoticeAsync(admin, dev.Id, new JsonObject { ["template_id"] = draft.Id.ToString() });
         Assert.Contains("template_not_published", await unpublished.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         // IT Support may not request notices at all.
-        var it = await UserAsync(Role.ItSupport);
+        var it = await UserAsync(Role.Technician);
         Assert.Equal(HttpStatusCode.Forbidden, (await NoticeAsync(it, dev.Id, new JsonObject { ["template_id"] = tpl.Id.ToString() })).StatusCode);
     }
 
@@ -124,7 +124,9 @@ public sealed class NoticeAndAccessTests(RdcFixture fixture) : PipelineTestBase(
         var checkedCells = 0;
         foreach (var role in Enum.GetValues<Role>())
         {
-            var client = await UserAsync(role);
+            // Platform roles exist only in the platform tenant (ADR-0017); tenant roles are probed in RentFoxxy.
+            var client = Rbac.PlatformRoles.Contains(role) ? (await F.BuiltInClientAsync(Rdc.Platform.Db.TenantContext.PlatformTenantId, role)).Client
+                : await UserAsync(role);
             foreach (var (perm, route, method) in endpoints.Where(x => !Rbac.Allows([role], x.Perm!.Permission)))
             {
                 var path = "/" + string.Join('/', route.PathSegments.Select(s => s.IsSimple && s.Parts[0] is Microsoft.AspNetCore.Routing.Patterns.RoutePatternLiteralPart l
@@ -174,8 +176,8 @@ public sealed class NoticeAndAccessTests(RdcFixture fixture) : PipelineTestBase(
         var bg = F.Client(sealedSub, autoIdempotency: true);
         Assert.Equal(HttpStatusCode.Forbidden, (await bg.GetAsync("/v1/me")).StatusCode); // sealed
 
-        var a = await UserAsync(Role.PlatformAdmin);
-        var b = await UserAsync(Role.PlatformAdmin);
+        var a = await UserAsync(Role.TenantAdmin);
+        var b = await UserAsync(Role.TenantAdmin);
         var directGrant = await a.PostAsJsonAsync($"/v1/users/{bgId}/role-assignments", new GrantRoleRequest(Role.SecurityApprover, "emergency access now", null), Json);
         Assert.Equal("break_glass_account", await Code(directGrant));
         var req = await Ok<BreakGlassActivationDto>(await a.PostAsJsonAsync($"/v1/break-glass/{bgId}/requests",

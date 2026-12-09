@@ -99,8 +99,16 @@ internal sealed partial class EventBus(IServiceScopeFactory scopes, IEnumerable<
 
     private async Task<int> RelayBatchAsync(IChannel? pub, CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+        var n = 0;
+        // ponytail: one pass over every tenant per batch; a per-tenant notify channel if tenant count makes this slow.
+        foreach (var tenantId in await TenantScopes.ActiveTenantIdsAsync(scopes, ct))
+            await TenantScopes.InTenantAsync(scopes, tenantId, async (sp, c) => n += await RelayTenantBatchAsync(sp, tenantId, pub, c), ct);
+        return n;
+    }
+
+    private async Task<int> RelayTenantBatchAsync(IServiceProvider sp, Guid tenantId, IChannel? pub, CancellationToken ct)
+    {
+        var db = sp.GetRequiredService<RdcDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var batch = await db.Set<OutboxMessage>()
             .FromSql($"SELECT * FROM outbox_messages WHERE published_at IS NULL ORDER BY created_at LIMIT 100 FOR UPDATE SKIP LOCKED").ToListAsync(ct);
@@ -108,7 +116,11 @@ internal sealed partial class EventBus(IServiceScopeFactory scopes, IEnumerable<
         {
             if (pub is null) Deliver(m.Type, m.Payload);
             else await pub.BasicPublishAsync(Exchange, m.Type, mandatory: false,
-                new BasicProperties { MessageId = m.Id.ToString(), CorrelationId = m.CorrelationId?.ToString(), Persistent = true },
+                new BasicProperties
+                {
+                    MessageId = m.Id.ToString(), CorrelationId = m.CorrelationId?.ToString(), Persistent = true,
+                    Headers = new Dictionary<string, object?> { ["tenant_id"] = tenantId.ToString() },
+                },
                 Encoding.UTF8.GetBytes(m.Payload), ct);
             m.PublishedAt = clock.GetUtcNow();
             m.Attempts++;

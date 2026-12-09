@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -11,6 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using Rdc.Contracts;
 using Rdc.Modules.Identity;
+using Microsoft.Extensions.Logging;
 using Rdc.Platform.Db;
 using Rdc.Platform.Storage;
 using Testcontainers.PostgreSql;
@@ -41,6 +43,10 @@ public sealed class RdcFixture : IAsyncLifetime
     public string AppCs { get; private set; } = "";
     public string OwnerCs { get; private set; } = "";
     public string SuperCs { get; private set; } = "";
+    /// <summary>App / owner role with the RLS tenant setting for RentFoxxy (tenant #1) applied at connect, for raw-SQL tests.</summary>
+    public string AppTenantCs { get; private set; } = "";
+    public string OwnerTenantCs { get; private set; } = "";
+    public static readonly Guid RentFoxxy = TenantContext.RentFoxxyTenantId;
     public InMemoryObjectStore Store { get; } = new();
     /// <summary>Stands in for the CRM module (outbox deliveries, reconciliation reads).</summary>
     public StubCrm Crm { get; } = new();
@@ -52,6 +58,8 @@ public sealed class RdcFixture : IAsyncLifetime
         SuperCs = b.ConnectionString;
         OwnerCs = new NpgsqlConnectionStringBuilder(SuperCs) { Username = "rdc_owner", Password = "rdc_owner_dev" }.ConnectionString;
         AppCs = new NpgsqlConnectionStringBuilder(SuperCs) { Username = "rdc_app", Password = "rdc_app_dev" }.ConnectionString;
+        AppTenantCs = new NpgsqlConnectionStringBuilder(AppCs) { Options = $"-c rdc.tenant_id={RentFoxxy}" }.ConnectionString;
+        OwnerTenantCs = new NpgsqlConnectionStringBuilder(OwnerCs) { Options = $"-c rdc.tenant_id={RentFoxxy}" }.ConnectionString;
 
         await RdcHost.MigrateAsync(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Migrations"] = OwnerCs }).Build());
@@ -59,13 +67,20 @@ public sealed class RdcFixture : IAsyncLifetime
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(w =>
         {
             w.UseEnvironment("Testing");
+            // RDC_TEST_LOG=1 prints server logs (errors only) to the console when diagnosing a failing test.
+            if (Environment.GetEnvironmentVariable("RDC_TEST_LOG") is "1" or "sql")
+                w.ConfigureLogging(l => l.AddConsole().SetMinimumLevel(LogLevel.Error)
+                    .AddFilter("Microsoft.EntityFrameworkCore.Database.Command",
+                        Environment.GetEnvironmentVariable("RDC_TEST_LOG") == "sql" ? LogLevel.Information : LogLevel.Error));
             w.UseSetting("ConnectionStrings:App", AppCs);
             w.UseSetting("Auth:Authority", "");
+            w.UseSetting("Auth:Issuer", Issuer);
             w.UseSetting("Auth:Audience", "rdc-api");
             w.UseSetting("Audit:DigestEnabled", "false");
             w.UseSetting("OpenApi:Expose", "true");
             w.UseSetting("Kms:Dev:KeyPath", Path.Combine(Path.GetTempPath(), $"rdc-test-kms-{Guid.NewGuid()}.json"));
             w.UseSetting("DeviceCa:CertificatePath", Path.Combine(Path.GetTempPath(), $"rdc-test-ca-{Guid.NewGuid()}.pem"));
+            w.UseSetting("DeviceCa:RootCertificatePath", Path.Combine(Path.GetTempPath(), $"rdc-test-root-{Guid.NewGuid()}.pem"));
             w.UseSetting("DeviceCa:DevBootstrap", "true");
             // TestServer has no TLS, so agent tests present the client cert the way a gateway forwards it (ADR-0008).
             w.UseSetting("AgentAuth:ForwardedCertHeader", CertHeader);
@@ -129,10 +144,20 @@ public sealed class RdcFixture : IAsyncLifetime
         return c;
     }
 
-    /// <summary>Creates a user with the given roles directly in the DB (test setup only) and returns its id.</summary>
-    public async Task<Guid> SeedUserAsync(string sub, params Role[] roles)
+    /// <summary>A service scope acting inside a tenant (default RentFoxxy), like a request or job would.</summary>
+    public AsyncServiceScope TenantScope(Guid? tenantId = null)
     {
-        await using var scope = Factory.Services.CreateAsyncScope();
+        var scope = Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<TenantContext>().Set(tenantId ?? RentFoxxy);
+        return scope;
+    }
+
+    /// <summary>Creates a user with the given roles directly in the DB (test setup only) and returns its id. Static-IdP users are RentFoxxy's.</summary>
+    public Task<Guid> SeedUserAsync(string sub, params Role[] roles) => SeedUserInAsync(RentFoxxy, sub, roles);
+
+    public async Task<Guid> SeedUserInAsync(Guid tenantId, string sub, params Role[] roles)
+    {
+        await using var scope = TenantScope(tenantId);
         var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
         var user = new User { IdpSubject = sub, Email = $"{sub}@test.local", DisplayName = sub };
         db.Set<User>().Add(user);
@@ -140,6 +165,39 @@ public sealed class RdcFixture : IAsyncLifetime
             db.Set<RoleAssignment>().Add(new RoleAssignment { UserId = user.Id, Role = r, GrantedBy = Guid.Empty, Reason = "integration test seed" });
         await db.SaveChangesAsync();
         return user.Id;
+    }
+
+    /// <summary>
+    /// A built-in-account client inside any tenant: seeds the user and roles there and signs a real token with the KMS key (the "tid"
+    /// claim is what makes the tenant). Platform roles only take effect in the platform tenant.
+    /// </summary>
+    public async Task<(HttpClient Client, Guid UserId)> BuiltInClientAsync(Guid tenantId, params Role[] roles)
+    {
+        var id = Guid.CreateVersion7();
+        await using (var scope = TenantScope(tenantId))
+        {
+            var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+            db.Set<User>().Add(new User { Id = id, IdpSubject = $"local:{id}", Email = $"{id:N}@tenant.test", DisplayName = $"user {id:N}"[..13] });
+            foreach (var r in roles)
+                db.Set<RoleAssignment>().Add(new RoleAssignment { UserId = id, Role = r, GrantedBy = Guid.Empty, Reason = "integration test seed" });
+            await db.SaveChangesAsync();
+        }
+        var (token, _) = await Factory.Services.GetRequiredService<BuiltInTokens>().MintAsync(tenantId, id, $"{id:N}@tenant.test", "test user");
+        var c = Factory.CreateDefaultClient(new AutoIdempotencyKey());
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return (c, id);
+    }
+
+    /// <summary>Creates a vendor tenant through the operator API (keys and CA included) and returns its id.</summary>
+    public async Task<Guid> CreateTenantAsync(string? slug = null, string plan = "recover")
+    {
+        var (op, _) = await BuiltInClientAsync(TenantContext.PlatformTenantId, Role.PlatformOwner);
+        var res = await op.PostAsJsonAsync("/v1/platform/tenants", new CreateTenantRequest(slug ?? "t-" + Guid.NewGuid().ToString("N")[..10],
+            "Vendor Pvt Ltd", "Vendor", null, null, plan, 500, "support@vendor.test", "integration test onboarding"),
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.SnakeCaseLower });
+        var body = await res.Content.ReadAsStringAsync();
+        if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"tenant create: {(int)res.StatusCode} {body}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
     }
 
     /// <summary>An HTTP client that authenticates as a device with the given client certificate.</summary>

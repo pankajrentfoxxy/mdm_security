@@ -54,10 +54,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("step_up_auth_at");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_approvals");
 
-                    b.HasIndex("CommandId", "ApproverId")
+                    b.HasIndex(new[] { "TenantId", "CommandId", "ApproverId" }, "ix_approvals_command_id_approver_id")
                         .IsUnique()
                         .HasDatabaseName("ix_approvals_command_id_approver_id");
 
@@ -135,6 +139,10 @@ namespace Rdc.Api.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Seq"));
 
+                    b.Property<Guid?>("SupportGrantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("support_grant_id");
+
                     b.Property<string>("TargetId")
                         .HasColumnType("text")
                         .HasColumnName("target_id");
@@ -144,31 +152,35 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("target_type");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_audit_events");
 
-                    b.HasIndex("ActorId")
+                    b.HasIndex(new[] { "TenantId", "ActorId" }, "ix_audit_events_actor_id")
                         .HasDatabaseName("ix_audit_events_actor_id");
 
-                    b.HasIndex("CorrelationId")
+                    b.HasIndex(new[] { "TenantId", "CorrelationId" }, "ix_audit_events_correlation_id")
                         .HasDatabaseName("ix_audit_events_correlation_id");
 
-                    b.HasIndex("Hash")
+                    b.HasIndex(new[] { "TenantId", "Hash" }, "ix_audit_events_hash")
                         .IsUnique()
                         .HasDatabaseName("ix_audit_events_hash");
 
-                    b.HasIndex("OccurredAt")
+                    b.HasIndex(new[] { "TenantId", "OccurredAt" }, "ix_audit_events_occurred_at")
                         .HasDatabaseName("ix_audit_events_occurred_at");
 
-                    b.HasIndex("PrevHash")
+                    b.HasIndex(new[] { "TenantId", "PrevHash" }, "ix_audit_events_prev_hash")
                         .IsUnique()
                         .HasDatabaseName("ix_audit_events_prev_hash");
 
-                    b.HasIndex("Seq")
+                    b.HasIndex(new[] { "TenantId", "Seq" }, "ix_audit_events_seq")
                         .IsUnique()
                         .HasDatabaseName("ix_audit_events_seq");
 
-                    b.HasIndex("TargetType", "TargetId")
+                    b.HasIndex(new[] { "TenantId", "TargetType", "TargetId" }, "ix_audit_events_target_type_target_id")
                         .HasDatabaseName("ix_audit_events_target_type_target_id");
 
                     b.ToTable("audit_events", (string)null);
@@ -278,6 +290,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("state");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -286,19 +302,22 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_commands");
 
-                    b.HasIndex("CorrelationId")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_commands_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "CorrelationId" }, "ix_commands_correlation_id")
                         .HasDatabaseName("ix_commands_correlation_id");
 
-                    b.HasIndex("ExpiresAt")
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "State" }, "ix_commands_device_id_state")
+                        .HasDatabaseName("ix_commands_device_id_state");
+
+                    b.HasIndex(new[] { "TenantId", "ExpiresAt" }, "ix_commands_expires_at")
                         .HasDatabaseName("ix_commands_expires_at")
                         .HasFilter("state NOT IN ('executed','failed','expired','rejected','cancelled')");
 
-                    b.HasIndex("Nonce")
+                    b.HasIndex(new[] { "TenantId", "Nonce" }, "ix_commands_nonce")
                         .IsUnique()
                         .HasDatabaseName("ix_commands_nonce");
-
-                    b.HasIndex("DeviceId", "State")
-                        .HasDatabaseName("ix_commands_device_id_state");
 
                     b.ToTable("commands", null, t =>
                         {
@@ -339,6 +358,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("reason");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("ToState")
                         .IsRequired()
                         .HasColumnType("text")
@@ -347,7 +370,7 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_command_transitions");
 
-                    b.HasIndex("CommandId", "At")
+                    b.HasIndex(new[] { "TenantId", "CommandId", "At" }, "ix_command_transitions_command_id_at")
                         .HasDatabaseName("ix_command_transitions_command_id_at");
 
                     b.ToTable("command_transitions", (string)null);
@@ -389,13 +412,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_assignments");
 
-                    b.HasIndex("ContractId")
+                    b.HasIndex(new[] { "TenantId", "ContractId" }, "ix_assignments_contract_id")
                         .HasDatabaseName("ix_assignments_contract_id");
 
-                    b.HasIndex("DeviceId")
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ux_assignments_one_active_per_device")
                         .IsUnique()
                         .HasDatabaseName("ux_assignments_one_active_per_device")
                         .HasFilter("status = 'active'");
@@ -440,6 +467,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("sanitisation_method");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<Guid?>("VerifiedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("verified_by");
@@ -447,8 +478,8 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_decommission_records");
 
-                    b.HasIndex("DeviceId")
-                        .HasDatabaseName("ix_decommission_records_device_id");
+                    b.HasIndex("TenantId", "DeviceId")
+                        .HasDatabaseName("ix_decommission_records_tenant_id_device_id");
 
                     b.ToTable("decommission_records", null, t =>
                         {
@@ -530,22 +561,29 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("serial_number");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_devices");
 
-                    b.HasIndex("HardwareRevisionId")
-                        .HasDatabaseName("ix_devices_hardware_revision_id");
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_devices_tenant_id_id");
 
-                    b.HasIndex("RentfoxxyAssetId")
+                    b.HasIndex("TenantId", "HardwareRevisionId")
+                        .HasDatabaseName("ix_devices_tenant_id_hardware_revision_id");
+
+                    b.HasIndex(new[] { "TenantId", "Presence", "LifecycleState" }, "ix_devices_presence_lifecycle_state")
+                        .HasDatabaseName("ix_devices_presence_lifecycle_state");
+
+                    b.HasIndex(new[] { "TenantId", "RentfoxxyAssetId" }, "ix_devices_rentfoxxy_asset_id")
                         .IsUnique()
                         .HasDatabaseName("ix_devices_rentfoxxy_asset_id");
 
-                    b.HasIndex("SerialNumber")
+                    b.HasIndex(new[] { "TenantId", "SerialNumber" }, "ix_devices_serial_number")
                         .IsUnique()
                         .HasDatabaseName("ix_devices_serial_number");
-
-                    b.HasIndex("Presence", "LifecycleState")
-                        .HasDatabaseName("ix_devices_presence_lifecycle_state");
 
                     b.ToTable("devices", null, t =>
                         {
@@ -582,6 +620,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("sku");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("TpmVersion")
                         .HasColumnType("text")
                         .HasColumnName("tpm_version");
@@ -589,11 +631,14 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_hardware_revisions");
 
-                    b.HasIndex("Manufacturer", "Model", "Sku")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_hardware_revisions_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "Manufacturer", "Model", "Sku" }, "ix_hardware_revisions_manufacturer_model_sku")
                         .IsUnique()
                         .HasDatabaseName("ix_hardware_revisions_manufacturer_model_sku");
 
-                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("Manufacturer", "Model", "Sku"), false);
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "TenantId", "Manufacturer", "Model", "Sku" }, "ix_hardware_revisions_manufacturer_model_sku"), false);
 
                     b.ToTable("hardware_revisions", (string)null);
                 });
@@ -659,20 +704,24 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_enrollments");
 
-                    b.HasIndex("CertThumbprint")
+                    b.HasIndex("TenantId", "EnrollmentTokenId")
+                        .HasDatabaseName("ix_enrollments_tenant_id_enrollment_token_id");
+
+                    b.HasIndex(new[] { "TenantId", "CertThumbprint" }, "ix_enrollments_cert_thumbprint")
                         .IsUnique()
                         .HasDatabaseName("ix_enrollments_cert_thumbprint");
 
-                    b.HasIndex("DeviceId")
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ux_enrollments_one_active_per_device")
                         .IsUnique()
                         .HasDatabaseName("ux_enrollments_one_active_per_device")
                         .HasFilter("status = 'active'");
-
-                    b.HasIndex("EnrollmentTokenId")
-                        .HasDatabaseName("ix_enrollments_enrollment_token_id");
 
                     b.ToTable("enrollments", (string)null);
                 });
@@ -700,6 +749,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("text")
@@ -712,10 +765,13 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_enrollment_tokens");
 
-                    b.HasIndex("DeviceId")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_enrollment_tokens_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ix_enrollment_tokens_device_id")
                         .HasDatabaseName("ix_enrollment_tokens_device_id");
 
-                    b.HasIndex("TokenHash")
+                    b.HasIndex(new[] { "TenantId", "TokenHash" }, "ix_enrollment_tokens_token_hash")
                         .IsUnique()
                         .HasDatabaseName("ix_enrollment_tokens_token_hash");
 
@@ -772,10 +828,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("support_contact");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_customers");
 
-                    b.HasIndex("ErpCustomerId")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_customers_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "ErpCustomerId" }, "ix_customers_erp_customer_id")
                         .IsUnique()
                         .HasDatabaseName("ix_customers_erp_customer_id");
 
@@ -832,6 +895,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -840,7 +907,7 @@ namespace Rdc.Api.Migrations
                     b.HasKey("MessageId")
                         .HasName("pk_erp_event_inbox");
 
-                    b.HasIndex("Status")
+                    b.HasIndex(new[] { "TenantId", "Status" }, "ix_erp_event_inbox_status")
                         .HasDatabaseName("ix_erp_event_inbox_status");
 
                     b.ToTable("erp_event_inbox", (string)null);
@@ -887,6 +954,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -895,11 +966,11 @@ namespace Rdc.Api.Migrations
                     b.HasKey("MessageId")
                         .HasName("pk_erp_event_outbox");
 
-                    b.HasIndex("Status")
-                        .HasDatabaseName("ix_erp_event_outbox_status");
-
-                    b.HasIndex("DeviceId", "Type")
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "Type" }, "ix_erp_event_outbox_device_id_type")
                         .HasDatabaseName("ix_erp_event_outbox_device_id_type");
+
+                    b.HasIndex(new[] { "TenantId", "Status" }, "ix_erp_event_outbox_status")
+                        .HasDatabaseName("ix_erp_event_outbox_status");
 
                     b.ToTable("erp_event_outbox", (string)null);
                 });
@@ -954,10 +1025,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_erp_reconciliation_mismatches");
 
-                    b.HasIndex("AssetId", "Kind")
+                    b.HasIndex(new[] { "TenantId", "AssetId", "Kind" }, "ix_erp_reconciliation_mismatches_asset_id_kind")
                         .IsUnique()
                         .HasDatabaseName("ix_erp_reconciliation_mismatches_asset_id_kind")
                         .HasFilter("status = 'open'");
@@ -991,6 +1066,10 @@ namespace Rdc.Api.Migrations
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
 
                     b.HasKey("Id")
                         .HasName("pk_erp_reconciliation_runs");
@@ -1051,13 +1130,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_rental_contracts");
 
-                    b.HasIndex("CustomerId")
-                        .HasDatabaseName("ix_rental_contracts_customer_id");
+                    b.HasIndex("TenantId", "CustomerId")
+                        .HasDatabaseName("ix_rental_contracts_tenant_id_customer_id");
 
-                    b.HasIndex("ErpContractId")
+                    b.HasIndex(new[] { "TenantId", "ErpContractId" }, "ix_rental_contracts_erp_contract_id")
                         .IsUnique()
                         .HasDatabaseName("ix_rental_contracts_erp_contract_id");
 
@@ -1114,6 +1197,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
@@ -1121,7 +1208,7 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_break_glass_activations");
 
-                    b.HasIndex("UserId")
+                    b.HasIndex(new[] { "TenantId", "UserId" }, "ix_break_glass_activations_user_id")
                         .IsUnique()
                         .HasDatabaseName("ix_break_glass_activations_user_id")
                         .HasFilter("status IN ('pending', 'active')");
@@ -1130,6 +1217,85 @@ namespace Rdc.Api.Migrations
                         {
                             t.HasCheckConstraint("ck_break_glass_two_admins", "approved_by IS NULL OR approved_by <> requested_by");
                         });
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Identity.LocalCredential", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("email");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_attempts");
+
+                    b.Property<long>("LastTotpStep")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_totp_step");
+
+                    b.Property<DateTimeOffset?>("LockedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until");
+
+                    b.Property<int>("Lockouts")
+                        .HasColumnType("integer")
+                        .HasColumnName("lockouts");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
+                    b.Property<DateTimeOffset?>("SetupExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("setup_expires_at");
+
+                    b.Property<string>("SetupTokenHash")
+                        .HasColumnType("text")
+                        .HasColumnName("setup_token_hash");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<bool>("TotpConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("totp_confirmed");
+
+                    b.Property<byte[]>("TotpSecretWrapped")
+                        .HasColumnType("bytea")
+                        .HasColumnName("totp_secret_wrapped");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_local_credentials");
+
+                    b.HasIndex(new[] { "TenantId", "Email" }, "ix_local_credentials_email")
+                        .IsUnique()
+                        .HasDatabaseName("ix_local_credentials_email");
+
+                    b.HasIndex(new[] { "TenantId", "SetupTokenHash" }, "ix_local_credentials_setup_token_hash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_local_credentials_setup_token_hash")
+                        .HasFilter("setup_token_hash IS NOT NULL");
+
+                    b.HasIndex(new[] { "TenantId", "UserId" }, "ix_local_credentials_user_id")
+                        .IsUnique()
+                        .HasDatabaseName("ix_local_credentials_user_id");
+
+                    b.ToTable("local_credentials", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Modules.Identity.RoleAssignment", b =>
@@ -1173,6 +1339,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("role");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
@@ -1180,7 +1350,7 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_role_assignments");
 
-                    b.HasIndex("UserId", "Role")
+                    b.HasIndex(new[] { "TenantId", "UserId", "Role" }, "ux_role_assignments_one_open_grant")
                         .IsUnique()
                         .HasDatabaseName("ux_role_assignments_one_open_grant")
                         .HasFilter("revoked_at IS NULL");
@@ -1189,6 +1359,64 @@ namespace Rdc.Api.Migrations
                         {
                             t.HasCheckConstraint("ck_role_assignments_no_self_grant", "granted_by <> user_id");
                         });
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Identity.SupportGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("RequestedByEmail")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("requested_by_email");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TargetTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_support_grants");
+
+                    b.HasIndex("RequestedBy")
+                        .HasDatabaseName("ix_support_grants_requested_by");
+
+                    b.HasIndex("TargetTenantId", "Status")
+                        .HasDatabaseName("ix_support_grants_target_tenant_id_status");
+
+                    b.ToTable("support_grants", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Modules.Identity.User", b =>
@@ -1230,10 +1458,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_users");
 
-                    b.HasIndex("IdpSubject")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_users_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "IdpSubject" }, "ix_users_idp_subject")
                         .IsUnique()
                         .HasDatabaseName("ix_users_idp_subject");
 
@@ -1291,15 +1526,19 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("template_version");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_notices");
 
-                    b.HasIndex("CommandId")
+                    b.HasIndex("TenantId", "TemplateId")
+                        .HasDatabaseName("ix_notices_tenant_id_template_id");
+
+                    b.HasIndex(new[] { "TenantId", "CommandId" }, "ix_notices_command_id")
                         .IsUnique()
                         .HasDatabaseName("ix_notices_command_id");
-
-                    b.HasIndex("TemplateId")
-                        .HasDatabaseName("ix_notices_template_id");
 
                     b.ToTable("notices", (string)null);
                 });
@@ -1351,6 +1590,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<int>("Version")
                         .HasColumnType("integer")
                         .HasColumnName("version");
@@ -1358,7 +1601,10 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_notice_templates");
 
-                    b.HasIndex("Name", "Version")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_notice_templates_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "Name", "Version" }, "ix_notice_templates_name_version")
                         .IsUnique()
                         .HasDatabaseName("ix_notice_templates_name_version")
                         .HasFilter("version > 0");
@@ -1429,6 +1675,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<int>("Version")
                         .HasColumnType("integer")
                         .HasColumnName("version");
@@ -1436,12 +1686,12 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_policies");
 
-                    b.HasIndex("Name", "Version")
+                    b.HasIndex(new[] { "TenantId", "Name", "Version" }, "ix_policies_name_version")
                         .IsUnique()
                         .HasDatabaseName("ix_policies_name_version")
                         .HasFilter("version > 0");
 
-                    b.HasIndex("Scope", "ScopeTargetId", "Status")
+                    b.HasIndex(new[] { "TenantId", "Scope", "ScopeTargetId", "Status" }, "ix_policies_scope_scope_target_id_status")
                         .HasDatabaseName("ix_policies_scope_scope_target_id_status");
 
                     b.ToTable("policies", null, t =>
@@ -1490,13 +1740,20 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_recovery_cases");
 
-                    b.HasIndex("DeviceId")
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_recovery_cases_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ix_recovery_cases_device_id")
                         .HasDatabaseName("ix_recovery_cases_device_id");
 
-                    b.HasIndex("Status", "CreatedAt")
+                    b.HasIndex(new[] { "TenantId", "Status", "CreatedAt" }, "ix_recovery_cases_status_created_at")
                         .HasDatabaseName("ix_recovery_cases_status_created_at");
 
                     b.ToTable("recovery_cases", (string)null);
@@ -1526,10 +1783,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_recovery_case_notes");
 
-                    b.HasIndex("CaseId", "CreatedAt")
+                    b.HasIndex(new[] { "TenantId", "CaseId", "CreatedAt" }, "ix_recovery_case_notes_case_id_created_at")
                         .HasDatabaseName("ix_recovery_case_notes_case_id_created_at");
 
                     b.ToTable("recovery_case_notes", (string)null);
@@ -1578,6 +1839,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1586,14 +1851,14 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_security_events");
 
-                    b.HasIndex("AgentEventId")
+                    b.HasIndex(new[] { "TenantId", "AgentEventId" }, "ix_security_events_agent_event_id")
                         .IsUnique()
                         .HasDatabaseName("ix_security_events_agent_event_id");
 
-                    b.HasIndex("DeviceId", "CreatedAt")
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CreatedAt" }, "ix_security_events_device_id_created_at")
                         .HasDatabaseName("ix_security_events_device_id_created_at");
 
-                    b.HasIndex("Status", "Type")
+                    b.HasIndex(new[] { "TenantId", "Status", "Type" }, "ix_security_events_status_type")
                         .HasDatabaseName("ix_security_events_status_type");
 
                     b.ToTable("security_events", (string)null);
@@ -1651,6 +1916,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("service_health");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<long>("UptimeS")
                         .HasColumnType("bigint")
                         .HasColumnName("uptime_s");
@@ -1686,14 +1955,169 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("payload");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Id")
                         .HasName("pk_inventory_snapshots");
 
-                    b.HasIndex("DeviceId", "CapturedAt")
-                        .IsDescending(false, true)
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CapturedAt" }, "ix_inventory_snapshots_device_id_captured_at")
                         .HasDatabaseName("ix_inventory_snapshots_device_id_captured_at");
 
                     b.ToTable("inventory_snapshots", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Tenancy.IdentityProvider", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("audience");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Issuer")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("issuer");
+
+                    b.Property<Guid>("OwnerTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_tenant_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_identity_providers");
+
+                    b.HasIndex("Issuer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_identity_providers_issuer");
+
+                    b.HasIndex("OwnerTenantId")
+                        .HasDatabaseName("ix_identity_providers_owner_tenant_id");
+
+                    b.ToTable("identity_providers", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Tenancy.Tenant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Branding")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("branding");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeviceCaCertificatePem")
+                        .HasColumnType("text")
+                        .HasColumnName("device_ca_certificate_pem");
+
+                    b.Property<int>("DeviceQuota")
+                        .HasColumnType("integer")
+                        .HasColumnName("device_quota");
+
+                    b.Property<Guid?>("DevicesureOrgId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("devicesure_org_id");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("FeatureFlags")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("feature_flags");
+
+                    b.Property<string>("Gstin")
+                        .HasColumnType("text")
+                        .HasColumnName("gstin");
+
+                    b.Property<bool>("IsPlatform")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_platform");
+
+                    b.Property<string>("KycStatus")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kyc_status");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("legal_name");
+
+                    b.Property<string>("Plan")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("plan");
+
+                    b.Property<string>("Region")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("region");
+
+                    b.Property<string>("RegistrationNo")
+                        .HasColumnType("text")
+                        .HasColumnName("registration_no");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("SupportContact")
+                        .HasColumnType("text")
+                        .HasColumnName("support_contact");
+
+                    b.Property<string>("SuspendedReason")
+                        .HasColumnType("text")
+                        .HasColumnName("suspended_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenants");
+
+                    b.HasIndex("DevicesureOrgId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenants_devicesure_org_id")
+                        .HasFilter("devicesure_org_id IS NOT NULL");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenants_slug");
+
+                    b.ToTable("tenants", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Platform.Db.IdempotencyRecord", b =>
@@ -1728,10 +2152,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status_code");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Actor", "Key")
                         .HasName("pk_idempotency_records");
 
-                    b.HasIndex("CreatedAt")
+                    b.HasIndex(new[] { "TenantId", "CreatedAt" }, "ix_idempotency_records_created_at")
                         .HasDatabaseName("ix_idempotency_records_created_at");
 
                     b.ToTable("idempotency_records", (string)null);
@@ -1769,6 +2197,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1777,7 +2209,7 @@ namespace Rdc.Api.Migrations
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
 
-                    b.HasIndex("CreatedAt")
+                    b.HasIndex(new[] { "TenantId", "CreatedAt" }, "ix_outbox_messages_created_at")
                         .HasDatabaseName("ix_outbox_messages_created_at")
                         .HasFilter("published_at IS NULL");
 
@@ -1788,86 +2220,116 @@ namespace Rdc.Api.Migrations
                 {
                     b.HasOne("Rdc.Modules.Commands.Command", null)
                         .WithMany()
-                        .HasForeignKey("CommandId")
+                        .HasForeignKey("TenantId", "CommandId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_command_transitions_commands_command_id");
+                        .HasConstraintName("fk_command_transitions_commands_tenant_id_command_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Devices.Assignment", b =>
                 {
                     b.HasOne("Rdc.Modules.Devices.Device", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("TenantId", "DeviceId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_assignments_device_device_id");
+                        .HasConstraintName("fk_assignments_devices_tenant_id_device_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Devices.DecommissionRecord", b =>
                 {
                     b.HasOne("Rdc.Modules.Devices.Device", null)
                         .WithMany()
-                        .HasForeignKey("DeviceId")
+                        .HasForeignKey("TenantId", "DeviceId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_decommission_records_device_device_id");
+                        .HasConstraintName("fk_decommission_records_devices_tenant_id_device_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Devices.Device", b =>
                 {
                     b.HasOne("Rdc.Modules.Devices.HardwareRevision", null)
                         .WithMany()
-                        .HasForeignKey("HardwareRevisionId")
-                        .HasConstraintName("fk_devices_hardware_revision_hardware_revision_id");
+                        .HasForeignKey("TenantId", "HardwareRevisionId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("fk_devices_hardware_revisions_tenant_id_hardware_revision_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Enrollment.Enrollment", b =>
                 {
                     b.HasOne("Rdc.Modules.Enrollment.EnrollmentToken", null)
                         .WithMany()
-                        .HasForeignKey("EnrollmentTokenId")
+                        .HasForeignKey("TenantId", "EnrollmentTokenId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_enrollments_enrollment_token_enrollment_token_id");
+                        .HasConstraintName("fk_enrollments_enrollment_tokens_tenant_id_enrollment_token_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Erp.RentalContract", b =>
                 {
                     b.HasOne("Rdc.Modules.Erp.Customer", null)
                         .WithMany()
-                        .HasForeignKey("CustomerId")
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_rental_contracts_customers_customer_id");
+                        .HasConstraintName("fk_rental_contracts_customers_tenant_id_customer_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Identity.LocalCredential", b =>
+                {
+                    b.HasOne("Rdc.Modules.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "UserId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_local_credentials_users_tenant_id_user_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Identity.RoleAssignment", b =>
                 {
                     b.HasOne("Rdc.Modules.Identity.User", null)
                         .WithMany()
-                        .HasForeignKey("UserId")
+                        .HasForeignKey("TenantId", "UserId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_role_assignments_user_user_id");
+                        .HasConstraintName("fk_role_assignments_users_tenant_id_user_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Notices.Notice", b =>
                 {
                     b.HasOne("Rdc.Modules.Notices.NoticeTemplate", null)
                         .WithMany()
-                        .HasForeignKey("TemplateId")
-                        .HasConstraintName("fk_notices_notice_template_template_id");
+                        .HasForeignKey("TenantId", "TemplateId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("fk_notices_notice_templates_tenant_id_template_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Recovery.RecoveryCaseNote", b =>
                 {
                     b.HasOne("Rdc.Modules.Recovery.RecoveryCase", null)
                         .WithMany()
-                        .HasForeignKey("CaseId")
+                        .HasForeignKey("TenantId", "CaseId")
+                        .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_recovery_case_notes_recovery_cases_case_id");
+                        .HasConstraintName("fk_recovery_case_notes_recovery_cases_tenant_id_case_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Tenancy.IdentityProvider", b =>
+                {
+                    b.HasOne("Rdc.Modules.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerTenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_identity_providers_tenant_owner_tenant_id");
                 });
 #pragma warning restore 612, 618
         }

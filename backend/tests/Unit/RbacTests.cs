@@ -11,9 +11,9 @@ public class RbacTests
         { Role.Auditor, Permission.CommandRequestRoutine },
         { Role.Auditor, Permission.CommandRequestSensitive },
         { Role.Auditor, Permission.CommandApprove },
-        { Role.ItSupport, Permission.CommandRequestSensitive },
-        { Role.ItSupport, Permission.CommandApprove },
-        { Role.ItSupport, Permission.PolicyPublish },
+        { Role.Technician, Permission.CommandRequestSensitive },
+        { Role.Technician, Permission.CommandApprove },
+        { Role.Technician, Permission.PolicyPublish },
         { Role.Operations, Permission.CommandApprove },
         { Role.Operations, Permission.CommandRequestSensitive },
         { Role.Finance, Permission.CommandRequestRoutine },
@@ -24,9 +24,9 @@ public class RbacTests
         { Role.SecurityAdmin, Permission.PolicyPublish },
         { Role.SecurityAdmin, Permission.TemplatePublish },
         { Role.SecurityApprover, Permission.CommandRequestSensitive },
-        { Role.PlatformAdmin, Permission.CommandRequestRoutine },
-        { Role.PlatformAdmin, Permission.CommandRequestSensitive },
-        { Role.PlatformAdmin, Permission.CommandApprove },
+        { Role.TenantAdmin, Permission.CommandRequestRoutine },
+        { Role.TenantAdmin, Permission.CommandRequestSensitive },
+        { Role.TenantAdmin, Permission.CommandApprove },
     };
 
     [Theory]

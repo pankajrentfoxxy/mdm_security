@@ -59,7 +59,7 @@ internal static class Catalogue
 /// correlation ID. Callers own the transaction.
 /// </summary>
 internal sealed class CommandMachine(RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock, IKms kms,
-    IDeviceIdentityService identities, IPolicyQuery policies, IOutbox outbox)
+    IDeviceIdentityService identities, IPolicyQuery policies, IOutbox outbox, TenantContext tenant)
 {
     private static readonly Dictionary<CommandState, CommandState[]> Allowed = new()
     {
@@ -125,9 +125,12 @@ internal sealed class CommandMachine(RdcDbContext db, IAuditLog audit, ActorCont
         }
         var epoch = await policies.CurrentEpochAsync(ct);
         var now = clock.GetUtcNow();
-        var keyId = kms.KeyId(KeyPurpose.CommandSigning);
+        // ADR-0016: the tenant's own key. An agent pins only its tenant's keys, so another tenant's key can never sign for it.
+        var key = KeyRef.Tenant(KeyPurpose.CommandSigning, tenant.Required);
+        var keyId = kms.KeyId(key);
         var envelope = new JsonObject
         {
+            ["tenant_id"] = tenant.Required.ToString(),
             ["command_id"] = c.Id.ToString(),
             ["correlation_id"] = c.CorrelationId.ToString(),
             ["device_id"] = c.DeviceId.ToString(),
@@ -140,7 +143,7 @@ internal sealed class CommandMachine(RdcDbContext db, IAuditLog audit, ActorCont
             ["nonce"] = c.Nonce,
             ["key_id"] = keyId,
         };
-        var signature = await kms.SignAsync(KeyPurpose.CommandSigning, Encoding.UTF8.GetBytes(Jcs.Canonicalize(envelope.ToJsonString())), ct);
+        var signature = await kms.SignAsync(key, Encoding.UTF8.GetBytes(Jcs.Canonicalize(envelope.ToJsonString())), ct);
         envelope["signature"] = Convert.ToBase64String(signature);
         c.KeyId = keyId;
         c.Signature = envelope["signature"]!.GetValue<string>();
@@ -198,25 +201,19 @@ internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, Time
         return db.Set<Command>().AnyAsync(c => c.DeviceId == deviceId && c.State == CommandState.Queued && c.ExpiresAt > now, ct);
     }
 
+    private sealed record StatsRow(int Total, int Failed, double? P50, double? P95);
+
     public async Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default)
     {
-        var conn = db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync(ct);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT count(*)::int, (count(*) FILTER (WHERE state = 'failed'))::int,
-                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at)),
-                   percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at))
-            FROM commands WHERE created_at >= @since
-            """;
-        var p = cmd.CreateParameter();
-        p.ParameterName = "since";
-        p.Value = since;
-        cmd.Parameters.Add(p);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        await r.ReadAsync(ct);
-        double? D(int i) => r.IsDBNull(i) ? null : Math.Round(r.GetDouble(i), 2);
-        return new CommandStats(r.GetInt32(0), r.GetInt32(1), D(2), D(3));
+        // Through EF so the tenant setting (RLS) is applied like every other query; the tenant filter is explicit SQL here.
+        var r = (await db.Database.SqlQuery<StatsRow>($"""
+            SELECT count(*)::int AS total, (count(*) FILTER (WHERE state = 'failed'))::int AS failed,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at)) AS p50,
+                   percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM delivered_at - queued_at)) AS p95
+            FROM commands WHERE created_at >= {since} AND tenant_id = {db.CurrentTenant}
+            """).ToListAsync(ct)).Single();
+        static double? D(double? v) => v is { } x ? Math.Round(x, 2) : null;
+        return new CommandStats(r.Total, r.Failed, D(r.P50), D(r.P95));
     }
 
     public async Task FailFromAgentRejectionAsync(Guid deviceId, Guid commandId, string rejectionType, CancellationToken ct = default)
@@ -248,9 +245,15 @@ internal sealed partial class ExpiryJob(IServiceScopeFactory scopes, TimeProvide
 
     internal async Task<int> RunOnceAsync(DateTimeOffset now, CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
-        var machine = scope.ServiceProvider.GetRequiredService<CommandMachine>();
+        var n = 0;
+        await TenantScopes.ForEachTenantAsync(scopes, async (sp, c) => n += await RunForTenantAsync(sp, now, c), ct);
+        return n;
+    }
+
+    private static async Task<int> RunForTenantAsync(IServiceProvider sp, DateTimeOffset now, CancellationToken ct)
+    {
+        var db = sp.GetRequiredService<RdcDbContext>();
+        var machine = sp.GetRequiredService<CommandMachine>();
         var n = 0;
         while (true)
         {

@@ -62,7 +62,7 @@ internal static class ErpEndpoints
         g.MapPut("/{id:guid}/flags", SetFlags).Produces<CustomerDto>().ProducesProblem(404)
             .RequirePermission(Permission.CustomerFlagsManage).RequireStepUp()
             .WithSummary("Customer consent flags (D4): management disclosed, notices allowed, lock allowed. Step-up, reason, audited.");
-        g.MapGet("/{id:guid}/contracts", Contracts).Produces<IReadOnlyList<ContractDto>>().RequirePermission(Permission.ContractRead);
+        g.MapGet("/{id:guid}/contracts", Contracts).Produces<IReadOnlyList<ContractDto>>().ProducesProblem(404).RequirePermission(Permission.ContractRead);
         app.MapGet("/v1/contracts/overdue-cases", Overdue).WithTags("Customers").Produces<IReadOnlyList<ContractDto>>().RequirePermission(Permission.ContractRead)
             .WithSummary("Contracts with a CRM overdue case reference (Recovery tile). Reference only: RDC takes no action on these.");
         g.MapPost("/{id:guid}/contracts", CreateContract).Produces<ContractDto>(201).ProducesProblem(409)
@@ -132,7 +132,7 @@ internal static class ErpEndpoints
     }
 
     private static async Task<IResult> Contracts(Guid id, RdcDbContext db, CancellationToken ct) =>
-        TypedResults.Ok((await db.Set<RentalContract>().AsNoTracking().Where(k => k.CustomerId == id).OrderBy(k => k.ErpContractId).ToListAsync(ct))
+        !await db.Set<Customer>().AnyAsync(c => c.Id == id, ct) ? Problems.Of(404, "customer_not_found") : TypedResults.Ok((await db.Set<RentalContract>().AsNoTracking().Where(k => k.CustomerId == id).OrderBy(k => k.ErpContractId).ToListAsync(ct))
             .Select(k => ToDto(k)).ToList());
 
     private static async Task<IResult> CreateContract(Guid id, CreateContractRequest req, RdcDbContext db, IAuditLog audit, IConfiguration config,

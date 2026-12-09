@@ -50,8 +50,31 @@ internal static class EnrollmentEndpoints
 
     internal static string HashToken(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 
+    /// <summary>
+    /// Token = base64url(tenant id ‖ 32 random bytes). The tenant part only says which tenant's RLS scope to look the hash up in:
+    /// a forged prefix finds no token. Tokens without the prefix (issued before M1, valid 24 h) belong to RentFoxxy.
+    /// </summary>
+    internal static string NewToken(Guid tenantId) =>
+        Convert.ToBase64String([.. tenantId.ToByteArray(), .. RandomNumberGenerator.GetBytes(32)]).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    internal static Guid? TokenTenant(string? token)
+    {
+        if (string.IsNullOrEmpty(token) || token.Length > 100) return null;
+        var b64 = token.Replace('-', '+').Replace('_', '/');
+        b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
+        try
+        {
+            var raw = Convert.FromBase64String(b64);
+            return raw.Length switch { 48 => new Guid(raw.AsSpan(0, 16)), 32 => TenantContext.RentFoxxyTenantId, _ => null };
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<IResult> CreateToken(Guid id, RdcDbContext db, IDeviceRegistry devices, IAuditLog audit, ActorContext actor,
-        TimeProvider clock, CancellationToken ct)
+        TenantContext tenant, TimeProvider clock, CancellationToken ct)
     {
         var device = await devices.FindAsync(id, ct);
         if (device is null) return Problems.Of(404, "device_not_found");
@@ -59,7 +82,7 @@ internal static class EnrollmentEndpoints
             return Problems.Of(409, "device_not_enrollable", $"Device is {device.LifecycleState}.");
 
         var now = clock.GetUtcNow();
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var token = NewToken(tenant.Required);
         var row = new EnrollmentToken { DeviceId = id, TokenHash = HashToken(token), CreatedBy = actor.UserId!.Value, CreatedAt = now, ExpiresAt = now.AddHours(24) };
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -75,10 +98,16 @@ internal static class EnrollmentEndpoints
     }
 
     private static async Task<IResult> Enroll(EnrollRequest req, RdcDbContext db, IDeviceRegistry devices, DeviceCa ca, IKms kms,
-        IAuditLog audit, IErpOutbound erp, ActorContext actor, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
+        IAuditLog audit, IErpOutbound erp, ActorContext actor, TenantContext tenant, ITenants tenants, IOptions<HeartbeatOptions> hb, TimeProvider clock,
+        CancellationToken ct)
     {
         if (!TryKeyProtection(req.KeyProtection, out var protection))
             return Problems.Of(400, "invalid_key_protection", "key_protection must be tpm or software_dpapi.");
+        if (TokenTenant(req.EnrollmentToken) is not { } tenantId) return Problems.Of(401, "enrollment_token_invalid");
+        var t = await tenants.GetAsync(tenantId, ct);
+        if (t is null || t.IsPlatform) return Problems.Of(401, "enrollment_token_invalid");
+        if (!t.IsActive) return Problems.Of(403, "tenant_suspended", "This organisation is suspended; new enrollments are paused.");
+        tenant.Set(tenantId);
         var now = clock.GetUtcNow();
         var hash = HashToken(req.EnrollmentToken ?? "");
 
@@ -105,7 +134,7 @@ internal static class EnrollmentEndpoints
             return Problems.Of(409, "asset_conflict", "This asset already has an active enrollment. Use the re-enroll flow.");
 
         X509Certificate2 cert;
-        try { cert = ca.Issue(device.Id, req.CsrPem, now); }
+        try { cert = await ca.IssueAsync(tenantId, device.Id, req.CsrPem, now, tenants, ct); }
         catch (CsrRejectedException e) { return Problems.Of(400, "csr_rejected", e.Message); }
 
         var enrollment = new Enrollment
@@ -129,18 +158,18 @@ internal static class EnrollmentEndpoints
         }, ct);
         await tx.CommitAsync(ct);
 
-        return TypedResults.Created($"/v1/devices/{device.Id}", await Response(device.Id, enrollment, cert, ca, kms, hb.Value, ct));
+        return TypedResults.Created($"/v1/devices/{device.Id}", await Response(tenantId, device.Id, enrollment, cert, ca, tenants, kms, hb.Value, ct));
     }
 
     private static async Task<IResult> Renew(RenewCertificateRequest req, DeviceContext device, RdcDbContext db, DeviceCa ca, IKms kms,
-        IDeviceRegistry devices, IAuditLog audit, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
+        IDeviceRegistry devices, IAuditLog audit, TenantContext tenant, ITenants tenants, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
     {
         if (!TryKeyProtection(req.KeyProtection, out var protection))
             return Problems.Of(400, "invalid_key_protection");
         var id = device.Required;
         var now = clock.GetUtcNow();
         X509Certificate2 cert;
-        try { cert = ca.Issue(id.DeviceId, req.CsrPem, now); }
+        try { cert = await ca.IssueAsync(tenant.Required, id.DeviceId, req.CsrPem, now, tenants, ct); }
         catch (CsrRejectedException e) { return Problems.Of(400, "csr_rejected", e.Message); }
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -160,14 +189,17 @@ internal static class EnrollmentEndpoints
             Before: new JsonObject { ["enrollment_id"] = old.Id.ToString(), ["cert_thumbprint"] = old.CertThumbprint },
             After: new JsonObject { ["enrollment_id"] = renewed.Id.ToString(), ["cert_thumbprint"] = renewed.CertThumbprint, ["key_protection"] = req.KeyProtection }), ct);
         await tx.CommitAsync(ct);
-        return TypedResults.Ok(await Response(id.DeviceId, renewed, cert, ca, kms, hb.Value, ct));
+        return TypedResults.Ok(await Response(tenant.Required, id.DeviceId, renewed, cert, ca, tenants, kms, hb.Value, ct));
     }
 
-    private static async Task<EnrollResponse> Response(Guid deviceId, Enrollment e, X509Certificate2 cert, DeviceCa ca, IKms kms, HeartbeatOptions hb, CancellationToken ct)
+    /// <summary>The agent pins exactly its own tenant's command-signing keys (ADR-0016).</summary>
+    private static async Task<EnrollResponse> Response(Guid tenantId, Guid deviceId, Enrollment e, X509Certificate2 cert, DeviceCa ca, ITenants tenants,
+        IKms kms, HeartbeatOptions hb, CancellationToken ct)
     {
-        var keys = (await kms.GetPublicKeysAsync(KeyPurpose.CommandSigning, ct))
+        var keys = (await kms.GetPublicKeysAsync(KeyRef.Tenant(KeyPurpose.CommandSigning, tenantId), ct))
             .Select(k => new SigningKeyDto(k.KeyId, k.Algorithm, k.PublicKeySpkiBase64, k.NotBefore, k.NotAfter)).ToList();
-        return new EnrollResponse(deviceId, e.Id, cert.ExportCertificatePem(), ca.CertificatePem, e.CertNotAfter, keys,
+        var caPem = (await ca.TenantCaAsync(tenantId, tenants, ct)).ExportCertificatePem();
+        return new EnrollResponse(deviceId, e.Id, cert.ExportCertificatePem(), caPem, e.CertNotAfter, keys,
             new HeartbeatConfigDto(hb.EffectiveIntervalSeconds, hb.JitterPercent));
     }
 
@@ -182,17 +214,19 @@ internal static class EnrollmentEndpoints
     }
 }
 
-internal sealed class DeviceIdentityService(RdcDbContext db, DeviceCa ca, TimeProvider clock) : IDeviceIdentityService
+internal sealed class DeviceIdentityService(RdcDbContext db, DeviceCa ca, ITenants tenants, TenantContext tenant, TimeProvider clock) : IDeviceIdentityService
 {
+    /// <summary>The tenant comes from the certificate (verified chain through that tenant's intermediate); the enrollment is then read under it.</summary>
     public async Task<(DeviceIdentity? Identity, string? Reason)> ResolveAsync(X509Certificate2 cert, CancellationToken ct = default)
     {
-        if (!ca.Validates(cert, clock.GetUtcNow(), out var chainProblem))
-            return (null, $"chain_invalid:{chainProblem}");
+        var (tenantId, chainProblem) = await ca.ValidateAsync(cert, clock.GetUtcNow(), tenants, ct);
+        if (tenantId is null) return (null, chainProblem);
+        tenant.Set(tenantId.Value);
         var thumb = DeviceCa.Thumbprint(cert);
         var e = await db.Set<Enrollment>().AsNoTracking().FirstOrDefaultAsync(x => x.CertThumbprint == thumb, ct);
         if (e is null) return (null, "unknown_certificate");
         if (e.Status != EnrollmentStatus.Active) return (null, $"enrollment_{Snake.ToSnake(e.Status.ToString())}");
-        return (new DeviceIdentity(e.DeviceId, e.Id, thumb), null);
+        return (new DeviceIdentity(e.DeviceId, e.Id, thumb, tenantId.Value), null);
     }
 
     public async Task<IReadOnlyDictionary<Guid, EnrollmentSummary>> GetCurrentAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default)

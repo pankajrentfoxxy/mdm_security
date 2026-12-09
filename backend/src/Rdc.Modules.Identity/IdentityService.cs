@@ -11,12 +11,16 @@ public sealed record ResolvedUser(Guid Id, bool Disabled, bool IsBreakGlass, IRe
 
 public sealed record IdpClaims(string Subject, string? Email, string? Name, DateTimeOffset AuthTime, string? Amr);
 
-/// <summary>Maps an authenticated IdP identity to an RDC user and its active roles. Roles live in RDC, never in the token.</summary>
+/// <summary>
+/// Maps an authenticated identity to an RDC user of the current tenant and its active roles. Roles live in RDC, never in the token.
+/// Runs inside the tenant scope the token resolved to; the user lookup is therefore tenant-scoped (EF filter + RLS).
+/// </summary>
 public sealed class IdentityService(RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock)
 {
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(8);
 
-    public async Task<ResolvedUser> ResolveAsync(IdpClaims c, CancellationToken ct)
+    /// <param name="platformTenant">Platform roles count only in the platform tenant, tenant roles only in a vendor tenant.</param>
+    public async Task<ResolvedUser> ResolveAsync(IdpClaims c, bool platformTenant, CancellationToken ct)
     {
         actor.Type = ActorType.User;
         actor.Id = $"sub:{c.Subject}";
@@ -49,9 +53,10 @@ public sealed class IdentityService(RdcDbContext db, IAuditLog audit, ActorConte
         var roles = user.Status == UserStatus.Disabled || sealedNow
             ? []
             : (await db.Set<RoleAssignment>().AsNoTracking().Where(r => r.UserId == user.Id && r.RevokedAt == null).ToListAsync(ct))
-                .Where(r => r.IsActive(now)).Select(r => r.Role).Distinct().ToList();
+                .Where(r => r.IsActive(now) && Rdc.Platform.Security.Rbac.FitsTenant(r.Role, platformTenant)).Select(r => r.Role).Distinct().ToList();
         actor.Roles = roles;
         actor.BreakGlass = user.IsBreakGlass;
+        actor.IsPlatformUser = platformTenant;
         return new ResolvedUser(user.Id, user.Status == UserStatus.Disabled || sealedNow, user.IsBreakGlass, roles);
     }
 

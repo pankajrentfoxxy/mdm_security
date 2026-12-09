@@ -16,6 +16,7 @@ using Rdc.Modules.Identity;
 using Rdc.Modules.Notices;
 using Rdc.Modules.Policies;
 using Rdc.Modules.Recovery;
+using Rdc.Modules.Tenancy;
 using Rdc.Modules.Security;
 using Rdc.Modules.Telemetry;
 using Rdc.Platform;
@@ -29,12 +30,23 @@ using Rdc.Platform.Storage;
 var builder = WebApplication.CreateBuilder(args);
 if (args.Contains("--migrate"))
 {
-    await RdcHost.MigrateAsync(builder.Configuration);
+    // --migrate [--dry-run]: one transaction, row-count report, commits only if counts match (ADR-0015).
+    await RdcHost.MigrateAsync(builder.Configuration, args.Contains("--dry-run"), Console.Out);
     return;
 }
 
 RdcHost.ConfigureServices(builder);
 var app = builder.Build();
+if (args.Contains("--create-owner"))
+{
+    // --create-owner <tenant-slug> <email> <display name>: first owner of a tenant (Platform Owner in "platform"). Prints the setup token once.
+    var i = Array.IndexOf(args, "--create-owner");
+    if (args.Length < i + 4) throw new ArgumentException("usage: --create-owner <tenant-slug> <email> <display name>");
+    var token = await IdentityCli.CreateOwnerAsync(app.Services, args[i + 1], args[i + 2], args[i + 3]);
+    Console.WriteLine($"Setup token (valid 72 h, shown once): {token}");
+    Console.WriteLine("Open the admin UI → \"First sign-in\" and paste it, or POST /v1/auth/setup.");
+    return;
+}
 RdcHost.ConfigurePipeline(app);
 await app.RunAsync();
 
@@ -44,7 +56,7 @@ public static class RdcHost
     [
         new IdentityModule(), new AuditModule(), new DevicesModule(), new EnrollmentModule(), new TelemetryModule(),
         new PoliciesModule(), new CommandsModule(), new ApprovalsModule(), new NoticesModule(), new ErpModule(),
-        new SecurityModule(), new RecoveryModule(),
+        new SecurityModule(), new RecoveryModule(), new TenancyModule(),
     ];
 
     public static readonly ModelCatalog Catalog = new(Modules.Select(m => m.GetType().Assembly).ToList());
@@ -61,13 +73,18 @@ public static class RdcHost
         s.AddSingleton(TimeProvider.System);
         s.AddSingleton(Catalog);
         s.AddScoped<ActorContext>();
+        s.AddScoped<TenantContext>();
+        s.AddScoped<TenantConnectionInterceptor>();
         s.AddScoped<DeviceContext>();
         s.AddRdcMessaging();
         s.Configure<AgentAuthOptions>(config.GetSection("AgentAuth"));
         // Agent client certs are validated by AgentAuthMiddleware against the RDC device CA + enrollment table, not the OS store.
         builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.AllowAnyClientCertificate()));
-        s.AddDbContext<RdcDbContext>(o => ConfigureDb(o, config.GetConnectionString("App")
-            ?? throw new InvalidOperationException("ConnectionStrings:App is required")));
+        s.AddDbContext<RdcDbContext>((sp, o) =>
+        {
+            ConfigureDb(o, config.GetConnectionString("App") ?? throw new InvalidOperationException("ConnectionStrings:App is required"));
+            o.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>()); // RLS setting per scope (ADR-0015)
+        });
 
         // KMS (D5): only the dev stub exists in Phase 0; it refuses to run in Production.
         var kmsProvider = config["Kms:Provider"] ?? "dev";
@@ -81,15 +98,7 @@ public static class RdcHost
 
         var auth = config.GetSection("Auth").Get<AdminAuthOptions>() ?? new AdminAuthOptions();
         s.Configure<AdminAuthOptions>(config.GetSection("Auth"));
-        s.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o =>
-        {
-            o.Authority = auth.Authority;
-            o.Audience = auth.Audience;
-            o.RequireHttpsMetadata = auth.RequireHttpsMetadata;
-            o.MapInboundClaims = false;
-            o.TokenValidationParameters.ValidateLifetime = true;
-            o.TokenValidationParameters.ClockSkew = TimeSpan.FromMinutes(1);
-        });
+        TokenSchemes.Add(s, auth, config);
         s.AddAuthorization();
 
         s.ConfigureHttpJsonOptions(o =>
@@ -153,13 +162,10 @@ public static class RdcHost
     }
 
     /// <summary>Runs migrations with the schema-owner role (ConnectionStrings:Migrations), never the app role.</summary>
-    public static async Task MigrateAsync(IConfiguration config)
-    {
-        var o = new DbContextOptionsBuilder<RdcDbContext>();
-        ConfigureDb(o, config.GetConnectionString("Migrations") ?? throw new InvalidOperationException("ConnectionStrings:Migrations is required"));
-        await using var db = new RdcDbContext(o.Options, Catalog);
-        await db.Database.MigrateAsync();
-    }
+    public static Task<IReadOnlyList<Rdc.Api.Migrations.TableCount>> MigrateAsync(IConfiguration config, bool dryRun = false, TextWriter? output = null) =>
+        Rdc.Api.Migrations.MigrationRunner.RunAsync(
+            config.GetConnectionString("Migrations") ?? throw new InvalidOperationException("ConnectionStrings:Migrations is required"),
+            Catalog, dryRun, output ?? TextWriter.Null);
 }
 
 /// <summary>Used by `dotnet ef migrations add`.</summary>

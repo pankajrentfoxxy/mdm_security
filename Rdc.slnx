@@ -13,6 +13,7 @@
     <Project Path="backend/src/Rdc.Modules.Notices/Rdc.Modules.Notices.csproj" />
     <Project Path="backend/src/Rdc.Modules.Policies/Rdc.Modules.Policies.csproj" />
     <Project Path="backend/src/Rdc.Modules.Recovery/Rdc.Modules.Recovery.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Tenancy/Rdc.Modules.Tenancy.csproj" />
     <Project Path="backend/src/Rdc.Modules.Security/Rdc.Modules.Security.csproj" />
     <Project Path="backend/src/Rdc.Modules.Telemetry/Rdc.Modules.Telemetry.csproj" />
     <Project Path="backend/src/Rdc.Platform/Rdc.Platform.csproj" />

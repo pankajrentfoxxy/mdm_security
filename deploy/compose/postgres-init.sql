@@ -6,3 +6,8 @@ CREATE DATABASE rdc OWNER rdc_owner;
 \connect rdc
 ALTER SCHEMA public OWNER TO rdc_owner;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+-- M1 (ADR-0015): the operator's cross-tenant read role. NOLOGIN; it only owns audited SECURITY DEFINER functions.
+-- rdc_app stays NOSUPERUSER NOBYPASSRLS: tenant tables are FORCE row-level secured.
+CREATE ROLE rdc_platform NOLOGIN BYPASSRLS;
+GRANT rdc_platform TO rdc_owner;

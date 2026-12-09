@@ -14,7 +14,7 @@ public class AuditDigestTests(RdcFixture f)
     [Fact]
     public async Task Nightly_job_mirrors_the_day_and_writes_a_kms_signed_digest()
     {
-        await using (var scope = f.Factory.Services.CreateAsyncScope())
+        await using (var scope = f.TenantScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
             await using var tx = await db.Database.BeginTransactionAsync();
@@ -23,9 +23,9 @@ public class AuditDigestTests(RdcFixture f)
         }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var signed = await f.Factory.Services.GetRequiredService<AuditDigestJob>().RunForDayAsync(today, CancellationToken.None);
+        var signed = await f.Factory.Services.GetRequiredService<AuditDigestJob>().RunForDayAsync(RdcFixture.RentFoxxy, today, CancellationToken.None);
 
-        var prefix = $"audit/{today:yyyy/MM/dd}";
+        var prefix = $"tenants/{RdcFixture.RentFoxxy}/audit/{today:yyyy/MM/dd}";
         Assert.True(f.Store.Objects.ContainsKey($"{prefix}/digest.json"));
         var ndjson = Encoding.UTF8.GetString(f.Store.Objects[$"{prefix}/events.ndjson"]);
         Assert.Contains("\"action\":\"test.digest\"", ndjson, StringComparison.Ordinal);
@@ -43,6 +43,6 @@ public class AuditDigestTests(RdcFixture f)
 
         // WORM: the same day cannot be overwritten.
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            f.Factory.Services.GetRequiredService<AuditDigestJob>().RunForDayAsync(today, CancellationToken.None));
+            f.Factory.Services.GetRequiredService<AuditDigestJob>().RunForDayAsync(RdcFixture.RentFoxxy, today, CancellationToken.None));
     }
 }

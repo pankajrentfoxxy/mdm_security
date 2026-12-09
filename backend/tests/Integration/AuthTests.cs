@@ -113,7 +113,7 @@ public partial class AuthTests(RdcFixture f)
     public async Task Role_grant_requires_recent_step_up()
     {
         var admin = RdcFixture.NewSub();
-        await f.SeedUserAsync(admin, Role.PlatformAdmin);
+        await f.SeedUserAsync(admin, Role.TenantAdmin);
         var target = await f.SeedUserAsync(RdcFixture.NewSub());
 
         var stale = Request("POST", $"/v1/users/{target}/role-assignments");
@@ -133,7 +133,7 @@ public partial class AuthTests(RdcFixture f)
     public async Task Admins_cannot_grant_roles_to_themselves()
     {
         var admin = RdcFixture.NewSub();
-        var id = await f.SeedUserAsync(admin, Role.PlatformAdmin);
+        var id = await f.SeedUserAsync(admin, Role.TenantAdmin);
         var req = Request("POST", $"/v1/users/{id}/role-assignments");
         req.Content = JsonContent.Create(new { role = "security_approver", reason = "I would like more power" });
         var r = await f.Client(admin).SendAsync(req);
@@ -145,7 +145,7 @@ public partial class AuthTests(RdcFixture f)
     public async Task Writes_are_idempotent_per_key()
     {
         var admin = RdcFixture.NewSub();
-        await f.SeedUserAsync(admin, Role.PlatformAdmin);
+        await f.SeedUserAsync(admin, Role.TenantAdmin);
         var target = await f.SeedUserAsync(RdcFixture.NewSub());
         var client = f.Client(admin);
         var key = Guid.NewGuid().ToString();

@@ -76,8 +76,8 @@ internal sealed class DeviceRegistry(RdcDbContext db, IErpOutbound erp) : IDevic
     {
         // ON CONFLICT keeps a concurrent insert from aborting the caller's transaction.
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO hardware_revisions (id, manufacturer, model, sku, tpm_version, bios_vendor)
-            VALUES ({Guid.CreateVersion7()}, {hw.Manufacturer}, {hw.Model}, NULL, {hw.TpmVersion}, {hw.BiosVendor})
+            INSERT INTO hardware_revisions (id, tenant_id, manufacturer, model, sku, tpm_version, bios_vendor)
+            VALUES ({Guid.CreateVersion7()}, current_setting('rdc.tenant_id')::uuid, {hw.Manufacturer}, {hw.Model}, NULL, {hw.TpmVersion}, {hw.BiosVendor})
             ON CONFLICT DO NOTHING
             """, ct);
         var rev = await db.Set<HardwareRevision>().AsNoTracking()
@@ -108,15 +108,18 @@ internal sealed partial class PresenceJob(IServiceScopeFactory scopes, IOptions<
 
     internal async Task<(int Stale, int Offline)> RunOnceAsync(DateTimeOffset now, CancellationToken ct)
     {
-        await using var scope = scopes.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+        int stale = 0, offline = 0;
         var o = options.Value;
         var offlineBefore = now - o.OfflineAfter;
         var staleBefore = now - o.StaleAfter;
-        var erp = scope.ServiceProvider.GetRequiredService<IErpOutbound>();
-        var offline = await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline, Presence.Offline, ct);
-        var stale = await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore && d.Presence == Presence.Online,
-            Presence.Stale, ct);
+        await TenantScopes.ForEachTenantAsync(scopes, async (sp, c) =>
+        {
+            var db = sp.GetRequiredService<RdcDbContext>();
+            var erp = sp.GetRequiredService<IErpOutbound>();
+            offline += await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline, Presence.Offline, c);
+            stale += await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore
+                && d.Presence == Presence.Online, Presence.Stale, c);
+        }, ct);
         return (stale, offline);
     }
 

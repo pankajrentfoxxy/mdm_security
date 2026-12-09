@@ -110,7 +110,8 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
     {
         var op = await OperatorAsync();
         var e = await EnrollAsync(op);
-        Assert.Equal($"CN={e.DeviceId}, OU=RDC Device, O=RentFoxxy", e.Cert.Subject);
+        // ADR-0016: the certificate names its tenant and chains through that tenant's intermediate.
+        Assert.Equal($"CN={e.DeviceId}, OU=RDC Device, O=tenant:{RdcFixture.RentFoxxy}", e.Cert.Subject);
 
         // QC cannot pass before a heartbeat.
         var early = await op.PostAsJsonAsync($"/v1/devices/{e.DeviceId}/qc-signoff", new QcSignOffRequest("Checked keyboard and screen."), Json);
@@ -306,7 +307,7 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
 
         // An admin bearer token is not a device identity.
         var sub = RdcFixture.NewSub();
-        await f.SeedUserAsync(sub, Role.PlatformAdmin);
+        await f.SeedUserAsync(sub, Role.TenantAdmin);
         Assert.Equal("cert_required", await Code(await f.Client(sub).PostAsJsonAsync("/v1/agents/heartbeat", Heartbeat())));
     }
 

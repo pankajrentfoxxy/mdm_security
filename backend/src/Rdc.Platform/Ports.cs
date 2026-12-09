@@ -23,7 +23,7 @@ public interface IDeviceRegistry
     Task RecordHardwareAsync(Guid deviceId, HardwareInfo hw, CancellationToken ct = default);
 }
 
-public sealed record DeviceIdentity(Guid DeviceId, Guid EnrollmentId, string CertThumbprint);
+public sealed record DeviceIdentity(Guid DeviceId, Guid EnrollmentId, string CertThumbprint, Guid TenantId);
 
 public sealed record EnrollmentSummary(Guid EnrollmentId, string Status, string KeyProtection, string CertThumbprint, DateTimeOffset CertNotAfter,
     string AgentVersion, DateTimeOffset EnrolledAt);
@@ -180,4 +180,35 @@ public sealed class HeartbeatOptions
     public int EffectiveIntervalSeconds => Math.Clamp(IntervalSeconds, 300, 900);
     public TimeSpan StaleAfter => TimeSpan.FromSeconds(EffectiveIntervalSeconds * StaleAfterMissedIntervals);
     public TimeSpan OfflineAfter => TimeSpan.FromHours(OfflineAfterHours);
+}
+
+/// <summary>A tenant as other modules see it. Implemented by Tenancy.</summary>
+public sealed record TenantInfo(Guid Id, string Slug, string DisplayName, string Status, string Plan, bool IsPlatform, int DeviceQuota,
+    string? SupportContact, string? DeviceCaCertificatePem)
+{
+    public bool IsActive => Status == "active";
+}
+
+public sealed record TenantIssuer(Guid TenantId, string Audience);
+
+public interface ITenants
+{
+    Task<TenantInfo?> GetAsync(Guid tenantId, CancellationToken ct = default);
+    Task<TenantInfo?> FindBySlugAsync(string slug, CancellationToken ct = default);
+    /// <summary>The tenant and audience of a per-tenant SSO issuer (identity_providers); null if the issuer is unknown or disabled.</summary>
+    Task<TenantIssuer?> IssuerAsync(string issuer, CancellationToken ct = default);
+    /// <summary>Stores the tenant's device CA intermediate certificate (created on first use by Enrollment).</summary>
+    Task SetDeviceCaAsync(Guid tenantId, string certificatePem, CancellationToken ct = default);
+}
+
+/// <summary>Plans gate features (prompt "Plans"). Track &lt; Protect &lt; Recover.</summary>
+public static class Plans
+{
+    public const string Track = "track", Protect = "protect", Recover = "recover";
+    private static readonly string[] Order = [Track, Protect, Recover];
+
+    public static bool Includes(string tenantPlan, string required) =>
+        Array.IndexOf(Order, tenantPlan) >= Array.IndexOf(Order, required) && Array.IndexOf(Order, required) >= 0;
+
+    public static bool IsValid(string plan) => Order.Contains(plan);
 }

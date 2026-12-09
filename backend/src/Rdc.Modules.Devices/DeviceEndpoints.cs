@@ -31,7 +31,7 @@ internal static class DeviceEndpoints
             .RequirePermission(Permission.DeviceRegister);
         g.MapGet("", List).Produces<Page<DeviceListItemDto>>().RequirePermission(Permission.DeviceRead);
         g.MapGet("/{id:guid}", Detail).Produces<DeviceDetailDto>().ProducesProblem(404).RequirePermission(Permission.DeviceRead);
-        g.MapGet("/{id:guid}/heartbeats", Heartbeats).Produces<IReadOnlyList<HeartbeatBucketDto>>().RequirePermission(Permission.DeviceRead)
+        g.MapGet("/{id:guid}/heartbeats", Heartbeats).Produces<IReadOnlyList<HeartbeatBucketDto>>().ProducesProblem(404).RequirePermission(Permission.DeviceRead)
             .WithSummary("Hourly received vs expected heartbeats (timeline).");
         g.MapPost("/{id:guid}/qc-signoff", QcSignOff).Produces<QcStatusDto>().ProducesProblem(409)
             .RequirePermission(Permission.QcSignOff).WithSummary("Technician sign-off after certificate and heartbeat checks pass.");
@@ -213,10 +213,11 @@ internal static class DeviceEndpoints
         HeartbeatOk: e is not null && d.LastSeenAt >= e.EnrolledAt,
         TestNotice: TestNotice(e, notices.TryGetValue(d.Id, out var n) ? n : null), d.QcPassedAt, d.QcSignedOffBy);
 
-    private static async Task<IResult> Heartbeats(Guid id, ITelemetryQuery telemetry, IOptions<HeartbeatOptions> hb, TimeProvider clock,
+    private static async Task<IResult> Heartbeats(Guid id, RdcDbContext db, ITelemetryQuery telemetry, IOptions<HeartbeatOptions> hb, TimeProvider clock,
         CancellationToken ct, [FromQuery(Name = "hours")] int hours = 24)
     {
         if (hours is < 1 or > 24 * 31) return Problems.Of(400, "invalid_hours", "hours must be 1..744");
+        if (!await db.Set<Device>().AnyAsync(d => d.Id == id, ct)) return Problems.Of(404, "device_not_found");
         var now = clock.GetUtcNow();
         var to = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero).AddHours(1);
         var from = to.AddHours(-hours);

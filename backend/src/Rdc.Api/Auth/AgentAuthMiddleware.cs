@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 using Rdc.Platform;
+using Rdc.Platform.Db;
 using Rdc.Platform.Http;
 using Rdc.Platform.Security;
 
@@ -31,9 +32,10 @@ public sealed class AgentAuthOptions
 /// The gate for agent endpoints: the device is identified by its client certificate only (never by a body field).
 /// Unknown, revoked or foreign certificates get 401 and a security event — never an automatic action.
 /// </summary>
-public sealed class AgentAuthMiddleware(RequestDelegate next, IOptions<AgentAuthOptions> options)
+public sealed partial class AgentAuthMiddleware(RequestDelegate next, IOptions<AgentAuthOptions> options, ILogger<AgentAuthMiddleware> log)
 {
-    public async Task InvokeAsync(HttpContext ctx, DeviceContext device, ActorContext actor, IDeviceIdentityService identities, ISecurityEvents security)
+    public async Task InvokeAsync(HttpContext ctx, DeviceContext device, ActorContext actor, TenantContext tenant, IDeviceIdentityService identities, ISecurityEvents security,
+        IServiceScopeFactory scopes)
     {
         var o = options.Value;
         var meta = ctx.GetEndpoint()?.Metadata;
@@ -59,6 +61,17 @@ public sealed class AgentAuthMiddleware(RequestDelegate next, IOptions<AgentAuth
         }
 
         var (identity, reason) = await identities.ResolveAsync(cert, ctx.RequestAborted);
+        if (identity is null && tenant.TenantId is null)
+        {
+            // No verified tenant (bad chain, unknown tenant): the claim cannot be trusted, so the operator's tenant records it.
+            var thumb = cert.GetCertHashString(HashAlgorithmName.SHA256).ToLowerInvariant();
+            LogRejected(log, reason!, thumb, ctx.Request.Path);
+            await TenantScopes.InTenantAsync(scopes, TenantContext.PlatformTenantId, (sp, c) => sp.GetRequiredService<ISecurityEvents>().RaiseAsync("cert_invalid",
+                "medium", null, new JsonObject { ["reason"] = reason, ["cert_thumbprint"] = thumb, ["path"] = ctx.Request.Path.Value, ["remote_ip"] = actor.Ip },
+                ct: c), ctx.RequestAborted, actor);
+            await Problems.WriteAsync(ctx, 401, "cert_invalid", "The device certificate is not recognised. Re-enroll the device.");
+            return;
+        }
         if (identity is null)
         {
             // ponytail: one row per rejected request; add per-thumbprint de-duplication if a misbehaving agent floods this.
@@ -78,6 +91,9 @@ public sealed class AgentAuthMiddleware(RequestDelegate next, IOptions<AgentAuth
         actor.Id = identity.DeviceId.ToString();
         await next(ctx);
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Agent certificate rejected before tenant resolution: {Reason} {Thumbprint} {Path}")]
+    private static partial void LogRejected(ILogger logger, string reason, string thumbprint, PathString path);
 
     private static X509Certificate2? ReadCertificate(HttpContext ctx, AgentAuthOptions o)
     {

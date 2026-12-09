@@ -36,8 +36,12 @@ public abstract class PipelineTestBase(RdcFixture f)
     protected static async Task<string?> Code(HttpResponseMessage r) =>
         (await r.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var c) ? c.GetString() : null;
 
+    /// <summary>Tenant the helpers act in: null = RentFoxxy through the static IdP; set = built-in accounts of that tenant.</summary>
+    protected Guid? Tenant { get; set; }
+
     protected async Task<HttpClient> UserAsync(params Role[] roles)
     {
+        if (Tenant is { } t) return (await f.BuiltInClientAsync(t, roles)).Client;
         var sub = RdcFixture.NewSub();
         await f.SeedUserAsync(sub, roles);
         return f.Client(sub, autoIdempotency: true);

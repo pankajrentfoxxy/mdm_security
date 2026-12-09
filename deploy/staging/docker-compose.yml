@@ -1,0 +1,75 @@
+# Devisafe Everywhere staging (ADR-0024). Runs next to other sites on the same VPS:
+#  - the console is published only on 127.0.0.1:15081, behind the host nginx (HTTPS for devisafe.devicesure.in);
+#  - the agent endpoint (mTLS) is published on 8443, with the same Let's Encrypt certificate;
+#  - Postgres and MinIO are not published at all.
+# Secrets come from .env next to this file (created on the server by setup.sh, never committed).
+name: devisafe
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      RDC_OWNER_PASSWORD: ${RDC_OWNER_PASSWORD}
+      RDC_APP_PASSWORD: ${RDC_APP_PASSWORD}
+    volumes:
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, retries: 30 }
+    mem_limit: 512m
+
+  minio:
+    image: devisafe-minio:2025-09   # the last official MinIO image (Docker Hub images were withdrawn); shipped by deploy.sh
+    restart: unless-stopped
+    command: server /data
+    environment: { MINIO_ROOT_USER: devisafe, MINIO_ROOT_PASSWORD: "${MINIO_PASSWORD}" }
+    volumes: [miniodata:/data]
+    mem_limit: 384m
+
+  minio-init:
+    image: devisafe-mc:2025-09
+    depends_on: [minio]
+    environment: { MINIO_PASSWORD: "${MINIO_PASSWORD}" }
+    entrypoint: ["/bin/sh", "-c", "until mc alias set s http://minio:9000 devisafe \"$$MINIO_PASSWORD\"; do sleep 1; done; mc mb --ignore-existing --with-lock s/rdc-audit"]
+
+  api:
+    image: devisafe-api:${RELEASE:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      Kestrel__Endpoints__Admin__Url: http://0.0.0.0:8080
+      Kestrel__Endpoints__Agent__Url: https://0.0.0.0:8443
+      Kestrel__Endpoints__Agent__ClientCertificateMode: AllowCertificate
+      Kestrel__Endpoints__Agent__Certificate__Path: /tls/fullchain.pem
+      Kestrel__Endpoints__Agent__Certificate__KeyPath: /tls/privkey.pem
+      AgentAuth__AgentPort: "8443"
+      ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+      ConnectionStrings__App: Host=postgres;Database=rdc;Username=rdc_app;Password=${RDC_APP_PASSWORD}
+      ConnectionStrings__Migrations: Host=postgres;Database=rdc;Username=rdc_owner;Password=${RDC_OWNER_PASSWORD}
+      ObjectStore__ServiceUrl: http://minio:9000
+      ObjectStore__AccessKey: devisafe
+      ObjectStore__SecretKey: ${MINIO_PASSWORD}
+      Erp__InboundSecrets__0: ${ERP_SECRET}
+      Notices__DefaultSupportContact: ${SUPPORT_CONTACT:-your device administrator}
+      DeviceCa__DevBootstrap: "true"   # staging only: server-generated test CA, labelled DEV (ADR-0024)
+    volumes:
+      - keys:/app/.local
+      - ${TLS_DIR:-/opt/devisafe/tls}:/tls:ro
+    ports: ["8443:8443"]
+    healthcheck: { test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /healthz HTTP/1.0\r\n\r\n\" >&3 && grep -q 200 <&3'"], interval: 15s, retries: 10 }
+    mem_limit: 768m
+
+  ui:
+    image: devisafe-ui:${RELEASE:-latest}
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["127.0.0.1:15081:8080"]
+    mem_limit: 64m
+
+volumes:
+  pgdata:
+  miniodata:
+  keys:

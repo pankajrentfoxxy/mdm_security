@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/node_modules
+**/.local
+admin-ui/dist
+admin-ui/.env.local
+agent/
+simulator/
+**/*.dump
+.git

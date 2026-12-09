@@ -153,3 +153,12 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | U-4 | Times in the console are shown in IST for every tenant. | Medium: per-tenant time zone before selling outside India (M4). |
 | U-5 | The demo data (`rdc-sim --demo`) uses fictional companies and is for local and staging use only. | Low. |
 
+
+## Assumptions introduced in Phase S
+
+| ID | Assumption | Risk if wrong |
+|---|---|---|
+| S-1 | Staging may share the VPS with the live DeviceSure site, isolated by Docker and its own nginx site (ADR-0024). | Medium: a separate VPS if load or risk grows. |
+| S-2 | Staging uses DEV-labelled, server-generated keys and CA; they never become production keys. | Low. |
+| S-3 | The test laptop installer is unsigned until a code-signing certificate exists. | Low for a test laptop; blocker for customers. |
+| S-4 | MinIO 2025-09 (last official image) is acceptable for staging object storage. | Low; production uses managed S3. |

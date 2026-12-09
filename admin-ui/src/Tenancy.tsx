@@ -6,7 +6,7 @@ import {
 } from '@mantine/core';
 import { IconBuildingSkyscraper, IconCheck } from '@tabler/icons-react';
 import { api, type Schemas } from './api/client';
-import { activeGrant, login, setBuiltInSession, switchTenant } from './auth';
+import { activeGrant, login, setBuiltInSession, ssoEnabled, switchTenant } from './auth';
 import { ErrorBox } from './ErrorBox';
 import { PageHeader } from './ui';
 import { StepUpHint } from './Commands';
@@ -61,9 +61,11 @@ export function SignIn() {
           <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={220} mb="md" darkHidden />
           <Image src="/devisafe-logo-dark.svg" alt="Devisafe Everywhere" w={220} mb="md" lightHidden />
           <Title order={2} fz={26}>Sign in</Title>
-          <Text c="dimmed" size="sm" mt={-8}>Use your company account, or your Devisafe Everywhere account.</Text>
-          <Button onClick={() => void login()} size="md" leftSection={<IconBuildingSkyscraper size={18} />}>Sign in with company SSO</Button>
-          <Divider label="or with a Devisafe Everywhere account" />
+          <Text c="dimmed" size="sm" mt={-8}>{ssoEnabled ? 'Use your company account, or your Devisafe Everywhere account.' : 'Use your Devisafe Everywhere account.'}</Text>
+          {ssoEnabled && <>
+            <Button onClick={() => void login()} size="md" leftSection={<IconBuildingSkyscraper size={18} />}>Sign in with company SSO</Button>
+            <Divider label="or with a Devisafe Everywhere account" />
+          </>}
           <form onSubmit={(e) => { e.preventDefault(); submit.mutate(); }}>
             <Stack>
               <TextInput label="Organisation" description="Your organisation's short name, e.g. rentfoxxy" value={org} onChange={(e) => setOrg(e.currentTarget.value)} required autoComplete="organization" />
@@ -71,7 +73,7 @@ export function SignIn() {
               <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required autoComplete="current-password" />
               <TextInput label="Authenticator code" description="6 digits from your authenticator app" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value)} required autoComplete="one-time-code" />
               {submit.error && <ErrorBox error={submit.error} />}
-              <Button type="submit" variant="default" loading={submit.isPending}>Sign in</Button>
+              <Button type="submit" variant={ssoEnabled ? 'default' : 'filled'} loading={submit.isPending}>Sign in</Button>
             </Stack>
           </form>
           <Text size="xs" c="dimmed" ta="center">Multi-factor authentication is required for every account.</Text>

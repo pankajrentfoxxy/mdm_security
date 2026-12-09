@@ -1,0 +1,16 @@
+# Devisafe Everywhere API (admin + agent endpoints). Build context: repo root.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY shared/ shared/
+COPY backend/src/ backend/src/
+RUN dotnet publish backend/src/Rdc.Api/Rdc.Api.csproj -c Release -o /out /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /out .
+# Keys (dev KMS file) and the CA certificates live in /app/.local, a volume owned by the non-root "app" user.
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/.local && chown app /app/.local
+USER app
+ENTRYPOINT ["dotnet", "Rdc.Api.dll"]

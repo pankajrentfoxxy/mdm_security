@@ -137,6 +137,22 @@ public static class RdcHost
     public static void ConfigurePipeline(WebApplication app)
     {
         app.UseExceptionHandler();
+        // Behind a reverse proxy (staging, production): take the client IP from X-Forwarded-For, but only when the hop is in a
+        // configured proxy network, and never on the agent port, where devices connect directly. Off unless configured.
+        var proxies = app.Configuration.GetSection("ForwardedHeaders:KnownNetworks").Get<string[]>();
+        if (proxies is { Length: > 0 })
+        {
+            var fo = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+            {
+                ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+                ForwardLimit = 2,
+            };
+            fo.KnownIPNetworks.Clear();
+            fo.KnownProxies.Clear();
+            foreach (var n in proxies) fo.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(n));
+            var agentPort = app.Configuration.GetValue<int?>("AgentAuth:AgentPort");
+            app.UseWhen(ctx => ctx.Connection.LocalPort != agentPort, b => b.UseForwardedHeaders(fo));
+        }
         app.UseMiddleware<CorrelationMiddleware>();
         app.UseRouting();
         app.UseMiddleware<AgentAuthMiddleware>();

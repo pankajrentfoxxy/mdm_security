@@ -1,5 +1,8 @@
 import { UserManager, WebStorageStateStore } from 'oidc-client-ts';
 
+/** Company SSO is offered only where an IdP is configured (dev uses the local mock); staging uses built-in accounts. */
+export const ssoEnabled = !!import.meta.env.VITE_OIDC_AUTHORITY || import.meta.env.DEV;
+
 // OIDC authorization code + PKCE (oidc-client-ts default). MFA is enforced by the IdP and checked by the API.
 export const userManager = new UserManager({
   authority: import.meta.env.VITE_OIDC_AUTHORITY ?? 'http://localhost:8081/default',

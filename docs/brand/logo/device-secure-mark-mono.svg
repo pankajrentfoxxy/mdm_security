@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 144" role="img" aria-label="Device Secure">
+  <!-- One-colour mark (print, fax, Windows tray, sign-in tile). Uses currentColor. -->
+  <path d="M74 6 C104 8 120 32 120 62 C120 98 96 124 66 140" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+  <path fill-rule="evenodd" fill="currentColor" d="M10 14 Q10 10 14 10 H62 C90 10 106 32 106 60 C106 92 86 116 58 130 L20 112 Q10 107 10 98 Z M42 56 A14 14 0 1 0 70 56 A14 14 0 1 0 42 56 Z M49 64 L44 94 Q44 97 47 97 H65 Q68 97 68 94 L63 64 Z"/>
+</svg>

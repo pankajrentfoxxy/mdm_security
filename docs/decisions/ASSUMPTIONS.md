@@ -92,3 +92,12 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | P3-13 | Audit export ≤ 50,000 rows, step-up and reason, logged with filters, row count, SHA-256 and seq range before the file is returned. CSV cells starting `= + - @` are prefixed with `'`. | Low. |
 | P3-14 | Recovery cases are records only: opening, noting or closing one never sends anything to a device. Notes are append-only. | Low. |
 
+## Assumptions introduced in Phase M0 (multi-tenant prompt)
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| M0-1 | Product display name is **Device Secure** (F1, founder). Code name stays RDC (projects, headers, settings). Display name comes from configuration. | Low: config. |
+| M0-2 | Device Secure is a member of the DeviceSure brand family: same palette and font. Endorsed as "by DeviceSure" where both products appear. Merge naming (keep "Device Secure", or "DeviceSure Protect") is left to the founder. | Low: assets support both. |
+| M0-3 | DeviceSure device link key = BIOS serial + manufacturer. The DeviceSure fingerprint is confirmation only, because it changes on part swaps. | Medium: M6 matching rule. |
+| M0-4 | Tenant #1 (RentFoxxy) uses RentFoxxy's DeviceSure `Organization.id` if it is known before M1. Otherwise it gets a new UUID, linked later through `devicesure_org_id`. | Low. |
+

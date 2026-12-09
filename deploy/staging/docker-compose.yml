@@ -46,7 +46,7 @@ services:
       Kestrel__Endpoints__Agent__Certificate__Path: /tls/fullchain.pem
       Kestrel__Endpoints__Agent__Certificate__KeyPath: /tls/privkey.pem
       AgentAuth__AgentPort: "8443"
-      ForwardedHeaders__KnownNetworks__0: 172.16.0.0/12
+      ForwardedHeaders__KnownNetworks__0: 172.30.0.0/24   # this stack's own network (below); nginx hops come from its gateway
       ConnectionStrings__App: Host=postgres;Database=rdc;Username=rdc_app;Password=${RDC_APP_PASSWORD}
       ConnectionStrings__Migrations: Host=postgres;Database=rdc;Username=rdc_owner;Password=${RDC_OWNER_PASSWORD}
       ObjectStore__ServiceUrl: http://minio:9000
@@ -73,3 +73,9 @@ volumes:
   pgdata:
   miniodata:
   keys:
+
+# A fixed, otherwise unused range on the shared VPS, so the trusted-proxy setting above matches exactly.
+networks:
+  default:
+    ipam:
+      config: [{ subnet: 172.30.0.0/24 }]

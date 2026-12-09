@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/backend/" />
+  <Folder Name="/backend/src/">
+    <Project Path="backend/src/Rdc.Api/Rdc.Api.csproj" />
+    <Project Path="backend/src/Rdc.Contracts/Rdc.Contracts.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Approvals/Rdc.Modules.Approvals.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Audit/Rdc.Modules.Audit.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Commands/Rdc.Modules.Commands.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Devices/Rdc.Modules.Devices.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Enrollment/Rdc.Modules.Enrollment.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Erp/Rdc.Modules.Erp.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Identity/Rdc.Modules.Identity.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Notices/Rdc.Modules.Notices.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Policies/Rdc.Modules.Policies.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Recovery/Rdc.Modules.Recovery.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Security/Rdc.Modules.Security.csproj" />
+    <Project Path="backend/src/Rdc.Modules.Telemetry/Rdc.Modules.Telemetry.csproj" />
+    <Project Path="backend/src/Rdc.Platform/Rdc.Platform.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/" />
+  <Folder Name="/backend/tests/Architecture/">
+    <Project Path="backend/tests/Architecture/Rdc.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/Integration/">
+    <Project Path="backend/tests/Integration/Rdc.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/backend/tests/Unit/">
+    <Project Path="backend/tests/Unit/Rdc.UnitTests.csproj" />
+  </Folder>
+</Solution>

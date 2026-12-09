@@ -1,0 +1,32 @@
+# Data inventory and DPDP Act notes
+
+**DRAFT — requires legal review.** Nothing here is legal advice.
+
+## Principles
+RDC is an asset-protection and IT-security tool for company-owned rental laptops. It is not a surveillance tool. All management is disclosed to the customer. Collection is limited to an explicit allow-list; the backend rejects anything else.
+
+## What is collected
+
+| Data | Source | Purpose | Personal data? | Retention (default) |
+|---|---|---|---|---|
+| Asset ID, serial, manufacturer, model, BIOS version, TPM/Secure Boot state, CPU, RAM, disk model/size | Agent inventory | Asset identity, compatibility, security posture | No (device data) | Life of asset + 3 years |
+| BitLocker on/off per fixed volume, domain/Entra join state, MDM enrolled (yes/no) | Agent inventory | Security posture, coexistence with customer IT (read-only) | No | Latest + changes |
+| "Logged-on user present" (yes/no only) | Agent inventory | Lock safety (no user → no lock) | No (no identity) | Latest + changes |
+| Agent version, OS edition/build, uptime, power source/battery %, network type (wired/Wi-Fi/none), service health, policy version, local clock | Agent heartbeat | Presence, health, support | No | 90 days hot, then archive |
+| Customer name, support contact, contract references, overdue-case reference | CRM | Policy checks (flags), support | Yes (business contact) | Contract + legal period |
+| RDC staff: IdP subject, email, display name, roles, sign-in times, IP | OIDC / API | Access control, audit | Yes (employees) | Audit ≥ 3 years |
+| Audit events | Backend | Accountability, dispute evidence | May contain staff identifiers | ≥ 3 years, immutable |
+
+## Never collected (enforced by allow-list and code review)
+Screenshots, keystrokes, clipboard, browser history/data, file names or contents, installed-app lists, user names on the device, webcam/microphone, GPS/Wi-Fi location, IP geolocation, SSIDs, MAC lists, user activity.
+
+## Hosting and residency
+India region by default (Azure Central India / AWS ap-south-1). Backups and immutable archives in the same region.
+
+## Deletion
+- Device data: deleted or anonymised after decommission + retention period (job to be built before go-live; Phase 5).
+- Audit data: never deleted within retention; it is evidence. After retention, deletion is a manual, legally approved, audited procedure.
+
+## Open items for legal
+- Lawful basis and notice wording for customer staff using rented laptops (disclosure text, Phase 5).
+- Retention periods above are defaults to confirm.

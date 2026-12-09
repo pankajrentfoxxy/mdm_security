@@ -1,0 +1,142 @@
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+using Rdc.Contracts;
+using Rdc.Modules.Identity;
+using Rdc.Platform.Db;
+using Rdc.Platform.Storage;
+using Testcontainers.PostgreSql;
+
+[assembly: AssemblyFixture(typeof(Rdc.IntegrationTests.RdcFixture))]
+// One shared database: tests that tamper with the audit chain must not interleave with chain checks.
+[assembly: CollectionBehavior(CollectionBehavior.CollectionPerAssembly)]
+
+namespace Rdc.IntegrationTests;
+
+/// <summary>One PostgreSQL 16 container + migrated schema + API host per test run.</summary>
+public sealed class RdcFixture : IAsyncLifetime
+{
+    public const string Issuer = "https://test-idp.rdc.local";
+    private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test" };
+
+    private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16")
+        .WithPassword("postgres_test")
+        .WithResourceMapping(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "postgres-init.sql")), DotNet.Testcontainers.Builders.FilePath.Of("/docker-entrypoint-initdb.d/00-init.sql"))
+        .Build();
+
+    public WebApplicationFactory<Program> Factory { get; private set; } = null!;
+    public string AppCs { get; private set; } = "";
+    public string OwnerCs { get; private set; } = "";
+    public string SuperCs { get; private set; } = "";
+    public InMemoryObjectStore Store { get; } = new();
+
+    public async ValueTask InitializeAsync()
+    {
+        await _pg.StartAsync();
+        var b = new NpgsqlConnectionStringBuilder(_pg.GetConnectionString()) { Database = "rdc" };
+        SuperCs = b.ConnectionString;
+        OwnerCs = new NpgsqlConnectionStringBuilder(SuperCs) { Username = "rdc_owner", Password = "rdc_owner_dev" }.ConnectionString;
+        AppCs = new NpgsqlConnectionStringBuilder(SuperCs) { Username = "rdc_app", Password = "rdc_app_dev" }.ConnectionString;
+
+        await RdcHost.MigrateAsync(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Migrations"] = OwnerCs }).Build());
+
+        Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(w =>
+        {
+            w.UseEnvironment("Testing");
+            w.UseSetting("ConnectionStrings:App", AppCs);
+            w.UseSetting("Auth:Authority", "");
+            w.UseSetting("Auth:Audience", "rdc-api");
+            w.UseSetting("Audit:DigestEnabled", "false");
+            w.UseSetting("OpenApi:Expose", "true");
+            w.UseSetting("Kms:Dev:KeyPath", Path.Combine(Path.GetTempPath(), $"rdc-test-kms-{Guid.NewGuid()}.json"));
+            w.ConfigureServices(s =>
+            {
+                s.AddSingleton<IObjectStore>(Store);
+                s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
+                {
+                    o.Authority = null;
+                    o.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidIssuer = Issuer,
+                        ValidAudience = "rdc-api",
+                        IssuerSigningKey = SigningKey,
+                        ClockSkew = TimeSpan.FromSeconds(30),
+                    };
+                });
+            });
+        });
+        _ = Factory.Server; // start host (runs endpoint classification check)
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Factory.DisposeAsync();
+        await _pg.DisposeAsync();
+    }
+
+    public static string Token(string sub, bool mfa = true, TimeSpan? authAge = null, string? email = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var claims = new Dictionary<string, object>
+        {
+            ["sub"] = sub,
+            ["auth_time"] = (now - (authAge ?? TimeSpan.Zero)).ToUnixTimeSeconds(),
+            ["email"] = email ?? $"{sub}@test.local",
+            ["name"] = sub,
+            ["amr"] = mfa ? new[] { "pwd", "mfa" } : new[] { "pwd" },
+        };
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = Issuer,
+            Audience = "rdc-api",
+            Claims = claims,
+            IssuedAt = now.UtcDateTime,
+            NotBefore = now.UtcDateTime.AddSeconds(-5),
+            Expires = now.UtcDateTime.AddHours(1),
+            SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256),
+        });
+    }
+
+    public HttpClient Client(string? sub = null, bool mfa = true, TimeSpan? authAge = null)
+    {
+        var c = Factory.CreateClient();
+        if (sub is not null) c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(sub, mfa, authAge));
+        return c;
+    }
+
+    /// <summary>Creates a user with the given roles directly in the DB (test setup only) and returns its id.</summary>
+    public async Task<Guid> SeedUserAsync(string sub, params Role[] roles)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+        var user = new User { IdpSubject = sub, Email = $"{sub}@test.local", DisplayName = sub };
+        db.Set<User>().Add(user);
+        foreach (var r in roles)
+            db.Set<RoleAssignment>().Add(new RoleAssignment { UserId = user.Id, Role = r, GrantedBy = Guid.Empty, Reason = "integration test seed" });
+        await db.SaveChangesAsync();
+        return user.Id;
+    }
+
+    public static string NewSub() => "u-" + Guid.NewGuid().ToString("N")[..12];
+}
+
+public sealed class InMemoryObjectStore : IObjectStore
+{
+    public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Objects { get; } = new();
+
+    public Task PutAsync(string key, byte[] content, string contentType, CancellationToken ct = default)
+    {
+        // WORM semantics: an object can be written once.
+        if (!Objects.TryAdd(key, content)) throw new InvalidOperationException($"object {key} already exists (immutable)");
+        return Task.CompletedTask;
+    }
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Rdc.Platform\Rdc.Platform.csproj" />
+    <ProjectReference Include="..\Rdc.Contracts\Rdc.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rdc.UnitTests" />
+    <InternalsVisibleTo Include="Rdc.IntegrationTests" />
+  </ItemGroup>
+</Project>

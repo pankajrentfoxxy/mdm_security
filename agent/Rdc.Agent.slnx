@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Rdc.Agent.Core/Rdc.Agent.Core.csproj" />
+    <Project Path="src/Rdc.Agent.Service/Rdc.Agent.Service.csproj" />
+    <Project Path="src/Rdc.Agent.SessionHost/Rdc.Agent.SessionHost.csproj" />
+    <Project Path="src/Rdc.Agent.Updater/Rdc.Agent.Updater.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Rdc.Agent.Core.Tests/Rdc.Agent.Core.Tests.csproj" />
+  </Folder>
+</Solution>

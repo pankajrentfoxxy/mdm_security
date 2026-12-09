@@ -1,0 +1,485 @@
+openapi: '3.1.1'
+info:
+  title: RentFoxxy Device Control (RDC) API
+  description: 'Admin endpoints: OIDC bearer + MFA + RDC role. Agent endpoints: device mTLS. Errors: RFC 9457 with a stable `code`.'
+  version: 1.0.0
+paths:
+  /v1/me:
+    get:
+      tags:
+        - Identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeDto'
+  '/v1/role-assignments/{id}/revoke':
+    post:
+      tags:
+        - Identity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeRoleRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/users:
+    get:
+      tags:
+        - Identity
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOfUserDto'
+  '/v1/users/{id}/role-assignments':
+    post:
+      tags:
+        - Identity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantRoleRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoleAssignmentDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/audit-events:
+    get:
+      tags:
+        - Audit
+      summary: 'Audit Explorer: filter by actor, target, action, correlation and time; newest first.'
+      parameters:
+        - name: actor_id
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: target_type
+          in: query
+          schema:
+            type: string
+        - name: target_id
+          in: query
+          schema:
+            type: string
+        - name: correlation_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            pattern: '^-?(?:0|[1-9]\d*)$'
+            type:
+              - integer
+              - string
+            format: int32
+            default: 50
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PageOfAuditEventDto'
+  /v1/audit-events/chain-status:
+    get:
+      tags:
+        - Audit
+      summary: 'Recompute the hash chain and report the first broken link, if any.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChainStatusDto'
+components:
+  schemas:
+    AuditEventDto:
+      required:
+        - id
+        - seq
+        - occurred_at
+        - actor_type
+        - actor_id
+        - actor_ip
+        - action
+        - target_type
+        - target_id
+        - correlation_id
+        - before
+        - after
+        - reason
+        - break_glass
+        - prev_hash
+        - hash
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        seq:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        occurred_at:
+          type: string
+          format: date-time
+        actor_type:
+          type: string
+        actor_id:
+          type: string
+        actor_ip:
+          type:
+            - 'null'
+            - string
+        action:
+          type: string
+        target_type:
+          type: string
+        target_id:
+          type:
+            - 'null'
+            - string
+        correlation_id:
+          type: string
+          format: uuid
+        before:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+        after:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+        reason:
+          type:
+            - 'null'
+            - string
+        break_glass:
+          type: boolean
+        prev_hash:
+          type: string
+        hash:
+          type: string
+    ChainStatusDto:
+      required:
+        - verified
+        - event_count
+        - last_seq
+        - last_hash
+        - first_broken_seq
+        - problem
+        - verified_at
+      type: object
+      properties:
+        verified:
+          type: boolean
+        event_count:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - integer
+            - string
+          format: int64
+        last_seq:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - 'null'
+            - integer
+            - string
+          format: int64
+        last_hash:
+          type:
+            - 'null'
+            - string
+        first_broken_seq:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - 'null'
+            - integer
+            - string
+          format: int64
+        problem:
+          type:
+            - 'null'
+            - string
+        verified_at:
+          type: string
+          format: date-time
+    GrantRoleRequest:
+      required:
+        - role
+        - reason
+        - expires_at
+      type: object
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        reason:
+          type: string
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    JsonNode: { }
+    MeDto:
+      required:
+        - id
+        - email
+        - display_name
+        - roles
+        - permissions
+        - as_of
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        permissions:
+          type: array
+          items:
+            type: string
+        as_of:
+          type: string
+          format: date-time
+    PageOfAuditEventDto:
+      required:
+        - items
+        - next_cursor
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEventDto'
+        next_cursor:
+          type:
+            - 'null'
+            - string
+    PageOfUserDto:
+      required:
+        - items
+        - next_cursor
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDto'
+        next_cursor:
+          type:
+            - 'null'
+            - string
+    ProblemDetails:
+      type: object
+      properties:
+        type:
+          type:
+            - 'null'
+            - string
+        title:
+          type:
+            - 'null'
+            - string
+        status:
+          pattern: '^-?(?:0|[1-9]\d*)$'
+          type:
+            - 'null'
+            - integer
+            - string
+          format: int32
+        detail:
+          type:
+            - 'null'
+            - string
+        instance:
+          type:
+            - 'null'
+            - string
+    RevokeRoleRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    Role:
+      enum:
+        - auditor
+        - it_support
+        - operations
+        - finance
+        - security_admin
+        - security_approver
+        - platform_admin
+    RoleAssignmentDto:
+      required:
+        - id
+        - role
+        - granted_by
+        - granted_at
+        - expires_at
+        - revoked_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/Role'
+        granted_by:
+          type: string
+          format: uuid
+        granted_at:
+          type: string
+          format: date-time
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        revoked_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    UserDto:
+      required:
+        - id
+        - email
+        - display_name
+        - status
+        - is_break_glass
+        - last_auth_at
+        - roles
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+        status:
+          type: string
+        is_break_glass:
+          type: boolean
+        last_auth_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoleAssignmentDto'
+tags:
+  - name: Identity
+  - name: Audit

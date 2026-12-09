@@ -1,0 +1,17 @@
+{
+  "interactiveLogin": true,
+  "httpServer": "NettyWrapper",
+  "tokenCallbacks": [
+    {
+      "issuerId": "default",
+      "tokenExpiry": 3600,
+      "requestMappings": [
+        {
+          "requestParam": "grant_type",
+          "match": "client_credentials",
+          "claims": { "sub": "${clientId}", "aud": ["rdc-api"], "amr": ["pwd", "mfa"] }
+        }
+      ]
+    }
+  ]
+}

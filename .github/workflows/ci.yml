@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: dotnet restore Rdc.slnx
+      - run: dotnet build Rdc.slnx --no-restore -c Release
+      - name: Unit + architecture tests
+        run: |
+          dotnet test --project backend/tests/Unit --no-build -c Release
+          dotnet test --project backend/tests/Architecture --no-build -c Release
+      - name: Integration tests (Testcontainers, PostgreSQL 16)
+        run: dotnet test --project backend/tests/Integration --no-build -c Release
+      - name: Vulnerable dependencies (fail on any)
+        run: |
+          dotnet list Rdc.slnx package --vulnerable --include-transitive 2>&1 | tee vuln.txt
+          ! grep -qE "has the following vulnerable packages" vuln.txt
+
+  openapi-breaking:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fail on undocumented breaking API changes
+        run: |
+          git show origin/${{ github.base_ref }}:docs/api/openapi.yaml > base.yaml 2>/dev/null || { echo "no base spec"; exit 0; }
+          docker run --rm -v "$PWD:/w" -w /w tufin/oasdiff breaking base.yaml docs/api/openapi.yaml --fail-on ERR
+
+  agent:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - run: dotnet build agent/Rdc.Agent.slnx -c Release
+      - run: dotnet test --project agent/tests/Rdc.Agent.Core.Tests --no-build -c Release
+      # Phase 1: WiX MSI build. Code signing runs only where humans supply the certificate secret.
+
+  admin-ui:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: admin-ui } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: admin-ui/package-lock.json }
+      - run: npm ci
+      - name: Generated API client matches docs/api/openapi.yaml
+        run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm run build
+      - run: npm audit --audit-level=high --omit=dev
+
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          artifact-name: rdc-sbom.cdx.json

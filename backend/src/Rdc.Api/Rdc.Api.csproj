@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <UserSecretsId>rdc-api-dev</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Rdc.Modules.Identity\Rdc.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Audit\Rdc.Modules.Audit.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Devices\Rdc.Modules.Devices.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Enrollment\Rdc.Modules.Enrollment.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Telemetry\Rdc.Modules.Telemetry.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Policies\Rdc.Modules.Policies.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Commands\Rdc.Modules.Commands.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Approvals\Rdc.Modules.Approvals.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Notices\Rdc.Modules.Notices.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Erp\Rdc.Modules.Erp.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Security\Rdc.Modules.Security.csproj" />
+    <ProjectReference Include="..\Rdc.Modules.Recovery\Rdc.Modules.Recovery.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Rdc.IntegrationTests" />
+    <InternalsVisibleTo Include="Rdc.ArchitectureTests" />
+  </ItemGroup>
+</Project>

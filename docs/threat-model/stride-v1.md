@@ -1,0 +1,36 @@
+# Threat model v1 (STRIDE) — draft for security review
+
+Scope: Windows agent, Agent Gateway, control backend, ERP link, admin UI. Status: Phase 0 draft; revisit each phase and before the external pen test.
+
+## Trust boundaries
+1. Laptop (customer-controlled, possibly local admin) ⇄ Agent Gateway (internet, mTLS).
+2. Admin browser ⇄ admin ingress (internet, OIDC + MFA).
+3. CRM ⇄ RDC ERP endpoints (HMAC-signed webhooks, service auth).
+4. Backend ⇄ PostgreSQL / RabbitMQ / object storage / KMS (private network, managed identities).
+5. Service (session 0) ⇄ session host (user session) via ACL'd named pipe.
+
+## Threats and mitigations
+
+| # | Component | STRIDE | Threat | Mitigation | Status |
+|---|---|---|---|---|---|
+| T1 | Agent | Spoofing | Attacker impersonates a device to send telemetry or fetch commands | Per-device client cert from RDC private CA; identity from cert, never body; revoked/unknown cert → 401 + `unenrolled_telemetry` | Phase 1 |
+| T2 | Agent | Spoofing | Fake backend sends commands | Agent pins CA + command-signing keys; verifies ES256 over JCS; rejects unknown `key_id` | Phase 2 |
+| T3 | Agent | Tampering/Replay | Replayed or redirected command | `device_id` + `cert_thumbprint` binding, `nonce` + persisted replay cache ≥ max expiry, `expires_at`, 5-min future skew limit, policy-version floor | Phase 2 |
+| T4 | Agent | Elevation | Local unprivileged process abuses agent | No listening ports; named pipe ACL = service SID + logged-on user; virtual service account, not LocalSystem; no kernel drivers | Phase 1–2 |
+| T5 | Agent | Tampering | Local admin extracts software key (no TPM 2.0) | Key non-exportable; cert bound to serial; key protection level visible; anomaly alerts. **Residual risk accepted for no-TPM units.** | Phase 1 |
+| T6 | Agent | DoS (by design) | Customer uninstalls agent | Allowed, never blocked; raises `agent_missing` after stale threshold; no persistence claims | Phase 4 |
+| T7 | Backend | Elevation | Insider requests and approves own lock | Approver ≠ requester in service **and** DB trigger (`rdc_approvals_no_self_approval`); step-up within 5 min | Phase 0 (DB) / 2–3 |
+| T8 | Backend | Repudiation | Admin denies an action / edits history | Hash-chained append-only audit; app DB role has INSERT/SELECT only; trigger blocks UPDATE/DELETE/TRUNCATE for every role; EF guard; nightly verification + KMS-signed digest to WORM storage | **Done (Phase 0)** |
+| T9 | Backend | Tampering | DBA edits an audit row with triggers disabled | Chain verification detects it (`hash_mismatch` at the exact seq); daily digests in immutable storage prove the prior head | **Done (Phase 0)** |
+| T10 | Backend | Elevation | Endpoint added without authorisation | Startup refuses unclassified endpoints; test enumerates every admin endpoint for 401/403 | **Done (Phase 0)** |
+| T11 | Backend | Elevation | Platform Admin grants themselves a role | Self-grant refused (API + DB check); second-admin rule for elevated roles Phase 3 | Partial (Phase 0) |
+| T12 | Backend | Info disclosure | Telemetry over-collection | Versioned allow-list schema; backend rejects unknown fields (400 `unknown_field`) | Phase 1 |
+| T13 | ERP link | Spoofing/Replay | Forged or replayed ERP event | HMAC-SHA256 over raw body + timestamp; 5-min window; `message_id` dedupe | Phase 3 |
+| T14 | ERP link | Elevation | ERP event triggers punitive action | ERP events create/update cases only; policy check refuses ERP-originated commands; explicit test "overdue → zero commands" | Phase 3 |
+| T15 | Admin UI | Spoofing | Stolen session token | OIDC PKCE, MFA, 8 h absolute + 30 min idle, session storage only, step-up for sensitive actions | Phase 0 (API side) |
+| T16 | KMS | Info disclosure | Signing key theft | Keys only in KMS/HSM; dev stub refuses Production; rotation runbook; key-compromise runbook | Phase 0 (interface) / 5 |
+| T17 | All | DoS | Flood of agent traffic | Gateway rate limits; long-poll caps; 10k-device load test | Phase 1–4 |
+
+## Open questions for humans
+- Confirm Entra token shape (amr/acrs/auth_time) for step-up — see ASSUMPTIONS P0-1.
+- Accept residual risk T5 for no-TPM refurbished units?

@@ -1,0 +1,15 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+coverage/
+node_modules/
+dist/
+.env
+.local/
+*.pfx
+*.key
+*.pem
+!deploy/**/README*.pem

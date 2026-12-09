@@ -7,6 +7,11 @@ namespace Rdc.Modules.Security;
 public sealed class SecurityModule : IModule
 {
     public string Name => "Security";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<ISecurityEvents, SecurityEventService>(services);
+
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => SecurityEndpoints.Map(app);
 }
 
 internal enum SecurityEventType

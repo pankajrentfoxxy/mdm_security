@@ -7,6 +7,9 @@ namespace Rdc.Modules.Enrollment;
 public sealed class EnrollmentModule : IModule
 {
     public string Name => "Enrollment";
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        EnrollmentModuleRegistration.Register(services, config);
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => EnrollmentEndpoints.Map(app);
 }
 
 internal enum KeyProtection { Tpm, SoftwareDpapi }

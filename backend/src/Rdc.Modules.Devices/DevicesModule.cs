@@ -7,6 +7,11 @@ namespace Rdc.Modules.Devices;
 public sealed class DevicesModule : IModule
 {
     public string Name => "Devices";
+
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
+        DevicesRegistration.Register(services, config);
+
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => DeviceEndpoints.Map(app);
 }
 
 internal enum LifecycleState { InStock, Provisioning, QcPassed, Dispatched, Returned, Reimaging, Decommissioned }
@@ -31,6 +36,9 @@ internal sealed class Device
     /// <summary>Lock requests on business-critical devices need an explicit requester acknowledgement.</summary>
     public bool BusinessCritical { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? QcPassedAt { get; set; }
+    public Guid? QcSignedOffBy { get; set; }
+    public string? QcNotes { get; set; }
 
     public static string NormaliseSerial(string s) => s.Trim().ToUpperInvariant();
 }

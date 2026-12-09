@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rdc.rentfoxxy.internal/schemas/telemetry/heartbeat.v1.schema.json",
+  "title": "RDC heartbeat v1 — telemetry allow-list",
+  "description": "The ONLY fields a heartbeat may carry. Changing this file requires an ADR and privacy review sign-off (ADR-0009). Never add: IP geolocation, SSIDs, MAC addresses, user names or user activity.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "agent_version", "os_edition", "os_build", "uptime_s", "power_source", "network_type", "service_health", "agent_clock"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "agent_version": { "type": "string", "maxLength": 50, "pattern": "^[0-9A-Za-z.+-]+$" },
+    "os_edition": { "type": "string", "maxLength": 64 },
+    "os_build": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?$" },
+    "uptime_s": { "type": "integer", "minimum": 0 },
+    "power_source": { "enum": ["ac", "battery", "unknown"] },
+    "battery_percent": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+    "network_type": { "enum": ["wired", "wifi", "cellular", "none", "unknown"] },
+    "service_health": { "enum": ["healthy", "degraded", "unhealthy"] },
+    "policy_version_applied": { "type": ["integer", "null"], "minimum": 0 },
+    "agent_clock": { "type": "string", "format": "date-time" }
+  }
+}

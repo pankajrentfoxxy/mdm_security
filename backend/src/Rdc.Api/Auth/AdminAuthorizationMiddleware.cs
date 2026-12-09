@@ -33,9 +33,9 @@ public sealed partial class AdminAuthorizationMiddleware(RequestDelegate next, I
         var perm = meta?.GetMetadata<RequirePermissionMetadata>();
         if (meta is null || perm is null)
         {
-            if (meta?.GetMetadata<AgentEndpointMetadata>() is not null || meta?.GetMetadata<ErpEndpointMetadata>() is not null)
+            if (meta?.GetMetadata<ErpEndpointMetadata>() is not null)
             {
-                // Device mTLS and ERP HMAC gates arrive in Phases 1 and 3. Until then these classes fail closed.
+                // The ERP HMAC gate arrives in Phase 3. Until then this class fails closed. Agent endpoints: AgentAuthMiddleware.
                 await Problems.WriteAsync(ctx, 501, "not_supported", "This endpoint class is not enabled yet.");
                 return;
             }

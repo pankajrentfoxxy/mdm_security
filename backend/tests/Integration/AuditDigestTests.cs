@@ -34,7 +34,7 @@ public class AuditDigestTests(RdcFixture f)
         Assert.True(digest["chain_verified"]!.GetValue<bool>());
 
         // Anyone holding the published public key can verify the digest offline.
-        var key = (await f.Factory.Services.GetRequiredService<IKms>().GetPublicKeysAsync()).Single();
+        var key = (await f.Factory.Services.GetRequiredService<IKms>().GetPublicKeysAsync(KeyPurpose.AuditDigest)).Single();
         using var ecdsa = ECDsa.Create();
         ecdsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key.PublicKeySpkiBase64), out _);
         var payload = Encoding.UTF8.GetBytes(Jcs.Canonicalize(digest.ToJsonString()));

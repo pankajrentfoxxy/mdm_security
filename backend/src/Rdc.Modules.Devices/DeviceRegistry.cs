@@ -1,0 +1,115 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Rdc.Platform;
+using Rdc.Platform.Db;
+
+namespace Rdc.Modules.Devices;
+
+/// <summary>D1: minimum supported builds. Devices below are flagged "unsupported OS", never blocked.</summary>
+public sealed class OsSupportOptions
+{
+    public int MinWindows10Build { get; set; } = 19045; // 22H2
+    public int MinWindows11Build { get; set; } = 22631; // 23H2
+
+    /// <summary>os_build like "10.0.22631.4460". Builds ≥ 22000 are Windows 11.</summary>
+    public bool IsSupported(string osBuild)
+    {
+        var parts = osBuild.Split('.');
+        if (parts.Length < 3 || !int.TryParse(parts[2], System.Globalization.CultureInfo.InvariantCulture, out var build)) return false;
+        return build >= 22000 ? build >= MinWindows11Build : build >= MinWindows10Build;
+    }
+}
+
+internal static class DevicesRegistration
+{
+    public static void Register(IServiceCollection s, IConfiguration config)
+    {
+        s.Configure<HeartbeatOptions>(config.GetSection("Heartbeat"));
+        s.Configure<OsSupportOptions>(config.GetSection("OsSupport"));
+        s.AddScoped<IDeviceRegistry, DeviceRegistry>();
+        s.AddSingleton<PresenceJob>();
+        s.AddHostedService(sp => sp.GetRequiredService<PresenceJob>());
+    }
+}
+
+internal sealed class DeviceRegistry(RdcDbContext db) : IDeviceRegistry
+{
+    public async Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default) =>
+        await db.Set<Device>().AsNoTracking().Where(d => d.Id == deviceId).Select(d => new DeviceRef(d.Id, d.RentfoxxyAssetId, d.SerialNumber,
+            d.Manufacturer, d.Model, Snake.ToSnake(d.LifecycleState.ToString()), d.CurrentEnrollmentId)).FirstOrDefaultAsync(ct);
+
+    public async Task<bool> TransitionAsync(Guid deviceId, IReadOnlyCollection<string> from, string to, CancellationToken ct = default)
+    {
+        var fromStates = from.Select(Parse).ToList();
+        var target = Parse(to);
+        return await db.Set<Device>().Where(d => d.Id == deviceId && fromStates.Contains(d.LifecycleState))
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.LifecycleState, target), ct) == 1;
+    }
+
+    public Task SetCurrentEnrollmentAsync(Guid deviceId, Guid? enrollmentId, CancellationToken ct = default) =>
+        db.Set<Device>().Where(d => d.Id == deviceId).ExecuteUpdateAsync(u => u.SetProperty(d => d.CurrentEnrollmentId, enrollmentId), ct);
+
+    public Task RecordSeenAsync(Guid deviceId, DateTimeOffset at, string health, CancellationToken ct = default)
+    {
+        var h = health switch { "healthy" => Health.Healthy, "degraded" => Health.Degraded, "unhealthy" => Health.Unhealthy, _ => Health.Unknown };
+        return db.Set<Device>().Where(d => d.Id == deviceId).ExecuteUpdateAsync(u => u
+            .SetProperty(d => d.LastSeenAt, at).SetProperty(d => d.Presence, Presence.Online).SetProperty(d => d.Health, h), ct);
+    }
+
+    public async Task RecordHardwareAsync(Guid deviceId, HardwareInfo hw, CancellationToken ct = default)
+    {
+        // ON CONFLICT keeps a concurrent insert from aborting the caller's transaction.
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO hardware_revisions (id, manufacturer, model, sku, tpm_version, bios_vendor)
+            VALUES ({Guid.CreateVersion7()}, {hw.Manufacturer}, {hw.Model}, NULL, {hw.TpmVersion}, {hw.BiosVendor})
+            ON CONFLICT DO NOTHING
+            """, ct);
+        var rev = await db.Set<HardwareRevision>().AsNoTracking()
+            .FirstAsync(r => r.Manufacturer == hw.Manufacturer && r.Model == hw.Model && r.Sku == null, ct);
+        await db.Set<Device>().Where(d => d.Id == deviceId && d.HardwareRevisionId != rev.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.HardwareRevisionId, rev.Id), ct);
+    }
+
+    internal static LifecycleState Parse(string s) => Enum.Parse<LifecycleState>(Snake.ToPascal(s));
+}
+
+/// <summary>
+/// Presence comes purely from missed heartbeats (A3): online → stale after N missed intervals → offline after 24 h.
+/// "Offline" means missed heartbeats, never "stolen".
+/// </summary>
+internal sealed partial class PresenceJob(IServiceScopeFactory scopes, IOptions<HeartbeatOptions> options, TimeProvider clock, ILogger<PresenceJob> log)
+    : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), clock);
+        do
+        {
+            try { await RunOnceAsync(clock.GetUtcNow(), stoppingToken); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { LogFailed(log, ex); }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    internal async Task<(int Stale, int Offline)> RunOnceAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<RdcDbContext>();
+        var o = options.Value;
+        var offlineBefore = now - o.OfflineAfter;
+        var staleBefore = now - o.StaleAfter;
+        var offline = await db.Set<Device>()
+            .Where(d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Presence, Presence.Offline), ct);
+        var stale = await db.Set<Device>()
+            .Where(d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore && d.Presence == Presence.Online)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Presence, Presence.Stale), ct);
+        return (stale, offline);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Presence job failed")]
+    private static partial void LogFailed(ILogger logger, Exception ex);
+}

@@ -488,6 +488,18 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("presence");
 
+                    b.Property<string>("QcNotes")
+                        .HasColumnType("text")
+                        .HasColumnName("qc_notes");
+
+                    b.Property<DateTimeOffset?>("QcPassedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("qc_passed_at");
+
+                    b.Property<Guid?>("QcSignedOffBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("qc_signed_off_by");
+
                     b.Property<string>("RentfoxxyAssetId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1367,6 +1379,11 @@ namespace Rdc.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("os_build");
+
+                    b.Property<string>("OsEdition")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("os_edition");
 
                     b.Property<int?>("PolicyVersionApplied")
                         .HasColumnType("integer")

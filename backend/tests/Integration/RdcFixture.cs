@@ -25,6 +25,8 @@ namespace Rdc.IntegrationTests;
 public sealed class RdcFixture : IAsyncLifetime
 {
     public const string Issuer = "https://test-idp.rdc.local";
+    public const string CertHeader = "X-Client-Cert";
+    public const string GatewaySecret = "test-gateway-secret";
     private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test" };
 
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16")
@@ -58,6 +60,11 @@ public sealed class RdcFixture : IAsyncLifetime
             w.UseSetting("Audit:DigestEnabled", "false");
             w.UseSetting("OpenApi:Expose", "true");
             w.UseSetting("Kms:Dev:KeyPath", Path.Combine(Path.GetTempPath(), $"rdc-test-kms-{Guid.NewGuid()}.json"));
+            w.UseSetting("DeviceCa:CertificatePath", Path.Combine(Path.GetTempPath(), $"rdc-test-ca-{Guid.NewGuid()}.pem"));
+            w.UseSetting("DeviceCa:DevBootstrap", "true");
+            // TestServer has no TLS, so agent tests present the client cert the way a gateway forwards it (ADR-0008).
+            w.UseSetting("AgentAuth:ForwardedCertHeader", CertHeader);
+            w.UseSetting("AgentAuth:GatewaySecret", GatewaySecret);
             w.ConfigureServices(s =>
             {
                 s.AddSingleton<IObjectStore>(Store);
@@ -106,9 +113,9 @@ public sealed class RdcFixture : IAsyncLifetime
         });
     }
 
-    public HttpClient Client(string? sub = null, bool mfa = true, TimeSpan? authAge = null)
+    public HttpClient Client(string? sub = null, bool mfa = true, TimeSpan? authAge = null, bool autoIdempotency = false)
     {
-        var c = Factory.CreateClient();
+        var c = autoIdempotency ? Factory.CreateDefaultClient(new AutoIdempotencyKey()) : Factory.CreateClient();
         if (sub is not null) c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(sub, mfa, authAge));
         return c;
     }
@@ -126,7 +133,27 @@ public sealed class RdcFixture : IAsyncLifetime
         return user.Id;
     }
 
+    /// <summary>An HTTP client that authenticates as a device with the given client certificate.</summary>
+    public HttpClient AgentClient(System.Security.Cryptography.X509Certificates.X509Certificate2 cert)
+    {
+        var c = Factory.CreateClient();
+        c.DefaultRequestHeaders.Add(CertHeader, Convert.ToBase64String(cert.RawData));
+        c.DefaultRequestHeaders.Add("X-Rdc-Gateway-Secret", GatewaySecret);
+        return c;
+    }
+
     public static string NewSub() => "u-" + Guid.NewGuid().ToString("N")[..12];
+}
+
+/// <summary>Adds a fresh Idempotency-Key to every write, like the admin UI does.</summary>
+public sealed class AutoIdempotencyKey : DelegatingHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.Method != HttpMethod.Get && !request.Headers.Contains("Idempotency-Key"))
+            request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        return base.SendAsync(request, cancellationToken);
+    }
 }
 
 public sealed class InMemoryObjectStore : IObjectStore

@@ -60,6 +60,10 @@ public static class RdcHost
         s.AddSingleton(TimeProvider.System);
         s.AddSingleton(Catalog);
         s.AddScoped<ActorContext>();
+        s.AddScoped<DeviceContext>();
+        s.Configure<AgentAuthOptions>(config.GetSection("AgentAuth"));
+        // Agent client certs are validated by AgentAuthMiddleware against the RDC device CA + enrollment table, not the OS store.
+        builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.AllowAnyClientCertificate()));
         s.AddDbContext<RdcDbContext>(o => ConfigureDb(o, config.GetConnectionString("App")
             ?? throw new InvalidOperationException("ConnectionStrings:App is required")));
 
@@ -116,6 +120,7 @@ public static class RdcHost
         app.UseExceptionHandler();
         app.UseMiddleware<CorrelationMiddleware>();
         app.UseRouting();
+        app.UseMiddleware<AgentAuthMiddleware>();
         app.UseAuthentication();
         app.UseMiddleware<AdminAuthorizationMiddleware>();
         app.UseMiddleware<IdempotencyMiddleware>();

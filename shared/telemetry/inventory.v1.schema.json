@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rdc.rentfoxxy.internal/schemas/telemetry/inventory.v1.schema.json",
+  "title": "RDC inventory v1 — telemetry allow-list",
+  "description": "The ONLY fields an inventory snapshot may carry. Changing this file requires an ADR and privacy review sign-off (ADR-0009). Never add: user names, installed-app lists, files, browser data, screenshots or location.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "manufacturer", "model", "serial_number", "os_edition", "os_build", "tpm", "secure_boot",
+               "bitlocker_volumes", "domain_joined", "entra_joined", "mdm_enrolled", "user_logged_on"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "manufacturer": { "type": "string", "maxLength": 100 },
+    "model": { "type": "string", "maxLength": 100 },
+    "serial_number": { "type": "string", "maxLength": 64 },
+    "bios_vendor": { "type": ["string", "null"], "maxLength": 100 },
+    "bios_version": { "type": ["string", "null"], "maxLength": 100 },
+    "os_edition": { "type": "string", "maxLength": 64 },
+    "os_build": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?$" },
+    "tpm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["present"],
+      "properties": {
+        "present": { "type": "boolean" },
+        "version": { "enum": ["2.0", "1.2", null] }
+      }
+    },
+    "secure_boot": { "enum": ["enabled", "disabled", "unsupported", "unknown"] },
+    "cpu": { "type": ["string", "null"], "maxLength": 200 },
+    "ram_bytes": { "type": ["integer", "null"], "minimum": 0 },
+    "disks": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["size_bytes"],
+        "properties": {
+          "model": { "type": ["string", "null"], "maxLength": 100 },
+          "size_bytes": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "bitlocker_volumes": {
+      "description": "Read-only BitLocker protection status per fixed volume. RDC never changes BitLocker.",
+      "type": "array",
+      "maxItems": 26,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["mount_point", "protection"],
+        "properties": {
+          "mount_point": { "type": "string", "pattern": "^[A-Z]:$" },
+          "protection": { "enum": ["on", "off", "unknown"] }
+        }
+      }
+    },
+    "domain_joined": { "type": "boolean" },
+    "entra_joined": { "type": "boolean" },
+    "mdm_enrolled": { "type": ["boolean", "null"], "description": "Yes/no only; which MDM is not collected." },
+    "user_logged_on": { "type": "boolean", "description": "Yes/no only; never the user name." }
+  }
+}

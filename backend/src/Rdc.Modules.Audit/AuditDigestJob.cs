@@ -88,9 +88,9 @@ internal sealed partial class AuditDigestJob(IServiceScopeFactory scopes, IOptio
             ["chain_head_seq"] = status.LastSeq,
             ["chain_head_hash"] = status.LastHash,
             ["generated_at"] = clock.GetUtcNow().ToString("O", CultureInfo.InvariantCulture),
-            ["key_id"] = kms.CurrentKeyId,
+            ["key_id"] = kms.KeyId(KeyPurpose.AuditDigest),
         };
-        var sig = await kms.SignAsync(Encoding.UTF8.GetBytes(Jcs.Canonicalize(digest.ToJsonString())), ct);
+        var sig = await kms.SignAsync(KeyPurpose.AuditDigest, Encoding.UTF8.GetBytes(Jcs.Canonicalize(digest.ToJsonString())), ct);
         var signed = new JsonObject { ["digest"] = digest.DeepClone(), ["alg"] = "ES256", ["signature"] = Convert.ToBase64String(sig) };
         await store.PutAsync($"{prefix}/digest.json", Encoding.UTF8.GetBytes(signed.ToJsonString()), "application/json", ct);
 

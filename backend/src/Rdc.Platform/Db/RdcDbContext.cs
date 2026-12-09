@@ -75,6 +75,8 @@ public static class Snake
         return sb.ToString();
     }
 
+    public static string ToKebab(Enum value) => ToSnake(value.ToString()).Replace('_', '-');
+
     public static string ToPascal(string snake) =>
         string.Concat(snake.Split('_').Select(p => p.Length == 0 ? p : char.ToUpperInvariant(p[0]) + p[1..]));
 }

@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Anchor, Badge, Button, Code, Divider, Group, Image, Modal, NumberInput, Paper, PasswordInput, Select, Stack, Table, Text, TextInput,
-  Textarea, Title,
+  Textarea, Title, SimpleGrid, Box, ThemeIcon, SegmentedControl,
 } from '@mantine/core';
+import { IconBuildingSkyscraper, IconCheck } from '@tabler/icons-react';
 import { api, type Schemas } from './api/client';
 import { activeGrant, login, setBuiltInSession, switchTenant } from './auth';
 import { ErrorBox } from './ErrorBox';
+import { PageHeader } from './ui';
 import { StepUpHint } from './Commands';
 import { formatIst } from './time';
 
@@ -38,27 +40,44 @@ export function SignIn() {
     },
   });
   return (
-    <Stack align="center" mt={80} px="md">
-      <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={260} />
-      <Paper withBorder p="xl" w={400} maw="100%">
-        <Stack>
-          <Title order={3}>Sign in</Title>
-          <Button onClick={() => void login()} variant="default">Sign in with company SSO</Button>
+    <SimpleGrid cols={{ base: 1, md: 2 }} spacing={0} mih="100vh">
+      <Box visibleFrom="md" p={56} style={{ background: 'linear-gradient(160deg, #0b2a30 0%, #00525a 100%)', color: 'white', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+        <Image src="/devisafe-mark.svg" alt="" w={56} />
+        <div>
+          <Title order={1} fz={40} lh={1.15} c="white">Every device you own,<br />protected everywhere.</Title>
+          <Text mt="md" fz="lg" c="rgba(255,255,255,0.8)" maw={460}>
+            Know where each laptop stands, get alerted when something looks wrong, and lock or recover it under clear, two-person rules.
+          </Text>
+          <Stack gap="xs" mt="xl">
+            {['Live health and hardware for every laptop', 'BitLocker and firmware passwords kept safe', 'Every action recorded and approved by a second person'].map((t) => (
+              <Group key={t} gap="sm"><ThemeIcon radius="xl" size={24} color="rgba(255,255,255,0.15)"><IconCheck size={15} /></ThemeIcon><Text c="rgba(255,255,255,0.9)">{t}</Text></Group>
+            ))}
+          </Stack>
+        </div>
+        <Text size="xs" c="rgba(255,255,255,0.55)">Devices are managed only with the user's knowledge. Personal devices are never enrolled.</Text>
+      </Box>
+      <Stack justify="center" align="center" px="md" py={48} bg="var(--mantine-color-body)">
+        <Stack w={400} maw="100%">
+          <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={220} mb="md" darkHidden />
+          <Image src="/devisafe-logo-dark.svg" alt="Devisafe Everywhere" w={220} mb="md" lightHidden />
+          <Title order={2} fz={26}>Sign in</Title>
+          <Text c="dimmed" size="sm" mt={-8}>Use your company account, or your Devisafe Everywhere account.</Text>
+          <Button onClick={() => void login()} size="md" leftSection={<IconBuildingSkyscraper size={18} />}>Sign in with company SSO</Button>
           <Divider label="or with a Devisafe Everywhere account" />
           <form onSubmit={(e) => { e.preventDefault(); submit.mutate(); }}>
             <Stack>
               <TextInput label="Organisation" description="Your organisation's short name, e.g. rentfoxxy" value={org} onChange={(e) => setOrg(e.currentTarget.value)} required autoComplete="organization" />
               <TextInput label="Email" type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} required autoComplete="username" />
               <PasswordInput label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} required autoComplete="current-password" />
-              <TextInput label="Authenticator code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value)} required autoComplete="one-time-code" />
+              <TextInput label="Authenticator code" description="6 digits from your authenticator app" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value)} required autoComplete="one-time-code" />
               {submit.error && <ErrorBox error={submit.error} />}
-              <Button type="submit" loading={submit.isPending}>Sign in</Button>
+              <Button type="submit" variant="default" loading={submit.isPending}>Sign in</Button>
             </Stack>
           </form>
+          <Text size="xs" c="dimmed" ta="center">Multi-factor authentication is required for every account.</Text>
         </Stack>
-      </Paper>
-      <Text size="xs" c="dimmed">Multi-factor authentication is required for every account.</Text>
-    </Stack>
+      </Stack>
+    </SimpleGrid>
   );
 }
 
@@ -76,7 +95,7 @@ export function Setup({ token }: { token: string }) {
   return (
     <Stack align="center" mt={80} px="md">
       <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={260} />
-      <Paper withBorder p="xl" w={460} maw="100%">
+      <Paper p="xl" w={460} maw="100%">
         {done ? (
           <Stack>
             <Title order={3}>Your account is ready</Title>
@@ -155,12 +174,12 @@ export function OperatorConsole({ perms }: { perms: Set<string> }) {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={3}>Tenants</Title>
+        <PageHeader title="Tenants" description="The organisations using Devisafe Everywhere. You cannot see or act on their devices without a time-limited support grant from them." />
         {perms.has('platform_tenants_manage') && <Button onClick={() => setCreating(true)}>Onboard tenant</Button>}
       </Group>
       <Text size="sm" c="dimmed">Counts come from an audited operator function. Tenant data itself needs a support grant the tenant approves.</Text>
       {tenants.error && <ErrorBox error={tenants.error} />}
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr><Table.Th>Tenant</Table.Th><Table.Th>Slug</Table.Th><Table.Th>Plan</Table.Th><Table.Th>Devices</Table.Th><Table.Th>KYC</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>
@@ -228,7 +247,7 @@ export function OperatorConsole({ perms }: { perms: Set<string> }) {
 }
 
 function CreateTenant({ onClose }: { onClose: () => void }) {
-  const [f, setF] = useState({ slug: '', legal_name: '', display_name: '', registration_no: '', gstin: '', plan: 'protect', device_quota: 500, support_contact: '', reason: '' });
+  const [f, setF] = useState({ slug: '', legal_name: '', display_name: '', registration_no: '', gstin: '', plan: 'protect', device_quota: 500, support_contact: '', reason: '', customer_type: 'vendor' });
   const set = (k: keyof typeof f) => (v: string | number) => setF({ ...f, [k]: v });
   const create = useMutation({
     mutationFn: async () => (await api.POST('/v1/platform/tenants', {
@@ -240,6 +259,14 @@ function CreateTenant({ onClose }: { onClose: () => void }) {
     <Modal opened onClose={onClose} title="Onboard tenant" size="lg">
       <Stack>
         <Text size="sm">Creates the tenant with its own signing keys and device certificate authority. Invite its owner afterwards.</Text>
+        <div>
+          <Text size="sm" fw={500} mb={4}>Kind of customer</Text>
+          <SegmentedControl fullWidth value={f.customer_type} onChange={set('customer_type')} data={[
+            { value: 'vendor', label: 'Rents or leases laptops to others' },
+            { value: 'business', label: 'Protects its own staff laptops' },
+          ]} />
+          <Text size="xs" c="dimmed" mt={4}>Only changes the wording in their console (customer and contract, or employee and assignment). Features are the same.</Text>
+        </div>
         <Group grow>
           <TextInput label="Legal name" value={f.legal_name} onChange={(e) => set('legal_name')(e.currentTarget.value)} required />
           <TextInput label="Display name" value={f.display_name} onChange={(e) => set('display_name')(e.currentTarget.value)} required />
@@ -334,12 +361,12 @@ export function SupportAccess() {
   });
   return (
     <Stack>
-      <Title order={3}>Support access</Title>
+      <PageHeader title="Support access" description="Let the Devisafe support team look at your account for a few hours, read-only. You approve each request and can end it at any time." />
       <Text size="sm" c="dimmed">Devisafe Everywhere staff can see your organisation only when you approve a request. Access is read-only, lasts 4 hours, and is recorded in your audit log.</Text>
       {grants.error && <ErrorBox error={grants.error} />}
       {grants.data?.length === 0 && <Text size="sm">No requests.</Text>}
       {!!grants.data?.length && (
-        <Table striped>
+        <Table highlightOnHover>
           <Table.Thead><Table.Tr><Table.Th>Requested by</Table.Th><Table.Th>Reason</Table.Th><Table.Th>Requested (IST)</Table.Th><Table.Th>Status</Table.Th><Table.Th>Expires (IST)</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {grants.data.map((g) => (
@@ -404,10 +431,10 @@ export function OrganisationSettings() {
   const t = tenant.data;
   return (
     <Stack>
-      <Title order={3}>Organisation</Title>
+      <PageHeader title="Organisation" description="Your organisation's name, support contact shown on devices, sign-in options and alert settings." />
       {tenant.error && <ErrorBox error={tenant.error} />}
       {t && (
-        <Paper withBorder p="md">
+        <Paper p="lg">
           <Group justify="space-between" align="flex-start">
             <Stack gap={4}>
               <Text fw={700}>{t.display_name}</Text>

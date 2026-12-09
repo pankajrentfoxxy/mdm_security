@@ -16,7 +16,7 @@ export function HeartbeatTimeline({ buckets }: { buckets: Bucket[] }) {
   const [showTable, setShowTable] = useState(false);
   if (buckets.length === 0) return null;
 
-  const W = 720, H = 180, left = 32, right = 8, top = 12, bottom = 24;
+  const W = 1100, H = 190, left = 32, right = 8, top = 12, bottom = 24;
   const plotW = W - left - right, plotH = H - top - bottom;
   const expected = buckets[0]?.expected ?? 0;
   const max = Math.max(expected, ...buckets.map((b) => b.received), 1);

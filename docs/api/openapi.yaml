@@ -1,6 +1,6 @@
 openapi: '3.1.1'
 info:
-  title: RentFoxxy Device Control (RDC) API
+  title: Devisafe Everywhere API
   description: 'Admin endpoints: OIDC bearer + MFA + RDC role. Agent endpoints: device mTLS. Errors: RFC 9457 with a stable `code`.'
   version: 1.0.0
 paths:
@@ -466,7 +466,7 @@ paths:
     post:
       tags:
         - Devices
-      summary: 'QC check: send the fixed RentFoxxy test notice to a device that is not yet dispatched.'
+      summary: 'QC check: send the fixed test notice to a device that is not yet dispatched.'
       parameters:
         - name: id
           in: path
@@ -4073,6 +4073,10 @@ components:
           type:
             - 'null'
             - string
+        device_asset_id:
+          type:
+            - 'null'
+            - string
     CommandTransitionDto:
       required:
         - from
@@ -4396,6 +4400,10 @@ components:
             - string
         reason:
           type: string
+        customer_type:
+          type:
+            - 'null'
+            - string
     CreateUserRequest:
       required:
         - email
@@ -5454,6 +5462,9 @@ components:
           type: string
         is_platform:
           type: boolean
+        customer_type:
+          type: string
+          default: vendor
     MismatchDto:
       required:
         - id
@@ -6190,6 +6201,10 @@ components:
           type:
             - 'null'
             - string
+        device_asset_id:
+          type:
+            - 'null'
+            - string
     SerialConflictDto:
       required:
         - serial_number
@@ -6414,6 +6429,9 @@ components:
           type: integer
           format: int32
           default: 3
+        customer_type:
+          type: string
+          default: vendor
     UnlockCodeDto:
       required:
         - id

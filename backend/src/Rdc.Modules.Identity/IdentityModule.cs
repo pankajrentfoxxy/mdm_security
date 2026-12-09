@@ -67,7 +67,7 @@ public sealed class IdentityModule : IModule
         var perms = actor.Roles.SelectMany(Rbac.PermissionsOf).Distinct().Select(p => Snake.ToSnake(p.ToString())).Order().ToList();
         var t = (await tenants.GetAsync(tenant.Required, ct))!;
         return TypedResults.Ok(new MeDto(actor.UserId!.Value, email, name, actor.Roles, perms, clock.GetUtcNow(),
-            new MeTenantDto(t.Id, t.Slug, t.DisplayName, t.Plan, t.Status, t.IsPlatform), actor.SupportGrantId));
+            new MeTenantDto(t.Id, t.Slug, t.DisplayName, t.Plan, t.Status, t.IsPlatform, t.CustomerType), actor.SupportGrantId));
     }
 
     private static async Task<IResult> InviteOwner(Guid id, InviteOwnerRequest req, ITenants tenants, IServiceScopeFactory scopes, ActorContext actor,

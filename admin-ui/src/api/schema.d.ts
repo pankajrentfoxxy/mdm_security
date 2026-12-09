@@ -888,7 +888,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** QC check: send the fixed RentFoxxy test notice to a device that is not yet dispatched. */
+        /** QC check: send the fixed test notice to a device that is not yet dispatched. */
         post: {
             parameters: {
                 query?: never;
@@ -6298,6 +6298,7 @@ export interface components {
             executed_at: null | string;
             result_code: null | string;
             result_detail: null | string;
+            device_asset_id?: null | string;
         };
         CommandTransitionDto: {
             from: null | string;
@@ -6408,6 +6409,7 @@ export interface components {
             device_quota: number;
             support_contact: null | string;
             reason: string;
+            customer_type?: null | string;
         };
         CreateUserRequest: {
             email: string;
@@ -6813,6 +6815,8 @@ export interface components {
             plan: string;
             status: string;
             is_platform: boolean;
+            /** @default vendor */
+            customer_type: string;
         };
         MismatchDto: {
             /** Format: uuid */
@@ -7075,6 +7079,7 @@ export interface components {
             /** Format: date-time */
             resolved_at: null | string;
             resolution_note: null | string;
+            device_asset_id?: null | string;
         };
         SerialConflictDto: {
             serial_number: string;
@@ -7162,6 +7167,8 @@ export interface components {
              * @default 3
              */
             offline_alert_days: number;
+            /** @default vendor */
+            customer_type: string;
         };
         UnlockCodeDto: {
             /** Format: uuid */

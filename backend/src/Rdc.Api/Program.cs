@@ -121,7 +121,7 @@ public static class RdcHost
         });
         s.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
         {
-            doc.Info.Title = "RentFoxxy Device Control (RDC) API";
+            doc.Info.Title = "Devisafe Everywhere API";
             doc.Info.Description = "Admin endpoints: OIDC bearer + MFA + RDC role. Agent endpoints: device mTLS. Errors: RFC 9457 with a stable `code`.";
             doc.Servers?.Clear();
             return Task.CompletedTask;

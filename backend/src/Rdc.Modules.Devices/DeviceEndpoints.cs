@@ -65,7 +65,7 @@ internal static class DeviceEndpoints
         };
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (await db.Set<Device>().AnyAsync(x => x.RentfoxxyAssetId == d.RentfoxxyAssetId, ct))
-            return Problems.Of(409, "asset_conflict", "This RentFoxxy asset ID is already registered.");
+            return Problems.Of(409, "asset_conflict", "This asset ID is already registered.");
         if (await db.Set<Device>().AnyAsync(x => x.SerialNumber == d.SerialNumber, ct))
             return Problems.Of(409, "serial_conflict", "This serial number is already registered to another asset.");
         db.Set<Device>().Add(d);
@@ -128,7 +128,9 @@ internal static class DeviceEndpoints
         if (!string.IsNullOrWhiteSpace(q))
         {
             var term = q.Trim().ToUpperInvariant();
-            query = query.Where(d => d.SerialNumber.StartsWith(term) || d.RentfoxxyAssetId.ToUpper().StartsWith(term));
+            var like = "%" + term + "%"; // ponytail: a typed % or _ only widens the match (still parameterised)
+            query = query.Where(d => d.SerialNumber.StartsWith(term) || d.RentfoxxyAssetId.ToUpper().StartsWith(term)
+                || EF.Functions.ILike(d.Manufacturer + " " + d.Model, like));
         }
         if (cursor is not null) query = query.Where(d => d.Id > cursor);
         var rows = await query.OrderBy(d => d.Id).Take(limit + 1).ToListAsync(ct);

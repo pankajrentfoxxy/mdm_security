@@ -10,7 +10,7 @@ namespace Rdc.Agent.SessionHost;
 /// Runs in the interactive user session (started by the service on demand, see SessionBridge). Connects to the service's
 /// named pipe. On a lock request it shows a 60-second warning, then calls LockWorkStation() — the normal Windows lock;
 /// the user unlocks with their own credentials as usual. On a notice request it shows the server-approved text in a
-/// RentFoxxy-branded window the user can close. It collects nothing and has no network access of its own.
+/// window, branded with the managing organisation's name, that the user can close. It collects nothing and has no network access of its own.
 /// </summary>
 internal static partial class Program
 {
@@ -65,7 +65,7 @@ internal static partial class Program
                             await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = code });
                             break;
                         case "notice":
-                            await ShowNoticeAsync(ui, req["text"]?.GetValue<string>() ?? "", req["support_contact"]?.GetValue<string>() ?? "",
+                            await ShowNoticeAsync(ui, req["text"]?.GetValue<string>() ?? "", req["support_contact"]?.GetValue<string>() ?? "", req["vendor_name"]?.GetValue<string>(),
                                 onClosed: () => _ = SendAsync(new JsonObject { ["op"] = "dismissed", ["command_id"] = id }));
                             await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = "ok" });
                             break;
@@ -93,12 +93,12 @@ internal static partial class Program
     }
 
     /// <summary>Completes once the window is visible; <paramref name="onClosed"/> runs when the user closes it.</summary>
-    private static Task ShowNoticeAsync(SynchronizationContext ui, string text, string support, Action onClosed)
+    private static Task ShowNoticeAsync(SynchronizationContext ui, string text, string support, string? vendor, Action onClosed)
     {
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         ui.Post(_ =>
         {
-            var form = new NoticeWindow(text, support);
+            var form = new NoticeWindow(text, support, vendor);
             form.Shown += (_, _) => shown.TrySetResult();
             form.FormClosed += (_, _) => onClosed();
             form.Show();
@@ -123,7 +123,7 @@ internal sealed class LockWarning : Form
     public LockWarning(int seconds, string text)
     {
         _remaining = seconds;
-        Text = "RentFoxxy Device Control";
+        Text = "Devisafe Everywhere";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         ControlBox = false;
         TopMost = true;
@@ -161,14 +161,15 @@ internal sealed class LockWarning : Form
 }
 
 /// <summary>
-/// The RentFoxxy notice (RDC-006): clearly branded, shows only the text the backend signed, the support contact, and a
+/// The notice window (RDC-006): branded with the organisation that manages the device (ADR-0023), shows only the text the backend signed, the support contact, and a
 /// close button. It never blocks the desktop and never asks for anything.
 /// </summary>
 internal sealed class NoticeWindow : Form
 {
-    public NoticeWindow(string text, string support)
+    public NoticeWindow(string text, string support, string? vendor)
     {
-        Text = "RentFoxxy — message about this rental device";
+        var org = vendor ?? "The organisation that manages this laptop";
+        Text = $"{org}: message about this device";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -178,12 +179,12 @@ internal sealed class NoticeWindow : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(20);
         Font = new Font("Segoe UI", 11f);
-        AccessibleName = "RentFoxxy notice: " + text;
+        AccessibleName = $"Notice from {org}: {text}";
 
-        var brand = new Label { Text = "RentFoxxy", AutoSize = true, Font = new Font("Segoe UI Semibold", 16f), ForeColor = Color.FromArgb(0xC2, 0x41, 0x0C) };
+        var brand = new Label { Text = org, AutoSize = true, UseMnemonic = false, MaximumSize = new Size(460, 0), Font = new Font("Segoe UI Semibold", 16f), ForeColor = Color.FromArgb(0xC2, 0x41, 0x0C) };
         var who = new Label
         {
-            Text = "This laptop is rented from RentFoxxy. This message comes from RentFoxxy Device Control.", AutoSize = true,
+            Text = $"This laptop is managed by {org}. This message comes from {org} through Devisafe Everywhere.", AutoSize = true, UseMnemonic = false,
             MaximumSize = new Size(460, 0), ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 12),
         };
         var body = new Label { Text = text, AutoSize = true, MaximumSize = new Size(460, 0), UseMnemonic = false };

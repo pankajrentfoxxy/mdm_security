@@ -40,6 +40,10 @@ internal static class DevicesRegistration
 
 internal sealed class DeviceRegistry(RdcDbContext db, IErpOutbound erp) : IDeviceRegistry
 {
+    public async Task<IReadOnlyDictionary<Guid, string>> AssetIdsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default) =>
+        deviceIds.Count == 0 ? new Dictionary<Guid, string>()
+            : await db.Set<Device>().AsNoTracking().Where(d => deviceIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.RentfoxxyAssetId, ct);
+
     public async Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default)
     {
         var d = await db.Set<Device>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == deviceId, ct);

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Badge, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { PageHeader } from './ui';
 import { CustomerFlags, NoticeTemplates } from './Notices';
 import { Stat, label } from './Commands';
 import { formatIst } from './time';
@@ -17,20 +18,20 @@ export function FleetOverview() {
   const secs = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)} s`);
   return (
     <Stack>
-      <Title order={3}>Fleet Overview</Title>
-      <Text size="xs" c="dimmed">Data as of {formatIst(d.as_of)}. Presence comes from heartbeats only: “stale” and “offline” mean missed heartbeats.</Text>
+      <PageHeader title="Fleet overview" description="The headline numbers for all your devices. Reporting status comes only from the agent's regular reports." />
+      <Text size="xs" c="dimmed">Data as of {formatIst(d.as_of)}. A laptop that misses reports is shown as such: it may be off, asleep or offline, never more than that.</Text>
       <SimpleGrid cols={{ base: 2, md: 4 }}>
-        <Stat name="Devices" value={String(d.total)} hint={`${d.enrolled} enrolled`} />
+        <Stat name="Devices" value={String(d.total)} hint={`${d.enrolled} with the agent installed`} />
         <Stat name="Online" value={String(d.online)} />
-        <Stat name="Stale (missed heartbeats)" value={String(d.stale)} />
-        <Stat name="Offline (no heartbeat 24 h)" value={String(d.offline)} hint={`${d.never_seen} never seen`} />
+        <Stat name="Missed recent reports" value={String(d.stale)} />
+        <Stat name="Silent for over 24 hours" value={String(d.offline)} hint={`${d.never_seen} never reported`} />
         <Stat name="Open security alerts" value={String(d.open_alerts)} />
         <Stat name="On current policy" value={d.policy_version === 0 ? '—' : `${d.on_current_policy}`} hint={d.policy_version === 0 ? 'No policy published' : `policy version ${d.policy_version}`} />
-        <Stat name="Dispatched devices enrolled" value={pct(d.enrollment_rate_percent)} hint={`${d.dispatched_enrolled} of ${d.dispatched}`} />
+        <Stat name="Handed-over devices with the agent" value={pct(d.enrollment_rate_percent)} hint={`${d.dispatched_enrolled} of ${d.dispatched}`} />
         <Stat name="Open recovery cases" value={String(d.open_recovery_cases)} />
-        <Stat name="Overdue references from CRM" value={String(d.open_overdue_case_refs)} />
+        <Stat name="Overdue accounts in your CRM" value={String(d.open_overdue_case_refs)} />
         <Stat name="Commands, last 24 h" value={String(d.commands24h)} hint={`${d.failed_commands24h} failed (${pct(d.failed_rate_percent)})`} />
-        <Stat name="Delivery latency p50 / p95" value={`${secs(d.receipt_p50_seconds)} / ${secs(d.receipt_p95_seconds)}`} />
+        <Stat name="Command delivery (typical / slowest 5%)" value={`${secs(d.receipt_p50_seconds)} / ${secs(d.receipt_p95_seconds)}`} />
       </SimpleGrid>
     </Stack>
   );
@@ -60,7 +61,7 @@ export function PolicyManager({ me, perms }: { me: Schemas['MeDto']; perms: Set<
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={3}>Policy Manager</Title>
+        <PageHeader title="Policies and notices" description="Settings sent to devices and the approved wording of on-screen messages. Changes need a second person to publish." />
         {perms.has('policy_draft') && <NewPolicy />}
       </Group>
       <Text size="sm" c="dimmed">
@@ -68,7 +69,7 @@ export function PolicyManager({ me, perms }: { me: Schemas['MeDto']; perms: Set<
         narrow what the customer allows: lock also needs the customer's consent flag. Agents refuse commands signed under an older policy version.
       </Text>
       {list.error && <ErrorBox error={list.error} />}
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr><Table.Th>Name</Table.Th><Table.Th>Version</Table.Th><Table.Th>Scope</Table.Th><Table.Th>Settings</Table.Th><Table.Th>Ring</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>

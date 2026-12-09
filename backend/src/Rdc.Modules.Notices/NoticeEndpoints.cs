@@ -36,9 +36,9 @@ internal static partial class Placeholders
 
 internal sealed class NoticeService(RdcDbContext db, IConfiguration config) : INotices
 {
-    public const string QcTestText = "This is a RentFoxxy Device Control test notice, shown during quality checks. No action is needed. You can close this window.";
+    public const string QcTestText = "This is a Devisafe Everywhere test notice, shown during quality checks. No action is needed. You can close this window.";
 
-    private string Support(NoticeContext ctx) => ctx.SupportContact ?? config["Notices:DefaultSupportContact"] ?? "RentFoxxy support";
+    private string Support(NoticeContext ctx) => ctx.SupportContact ?? config["Notices:DefaultSupportContact"] ?? "your device administrator";
 
     public async Task<(RenderedNotice? Notice, string? Error)> RenderAsync(Guid templateId, NoticeContext ctx, CancellationToken ct = default)
     {

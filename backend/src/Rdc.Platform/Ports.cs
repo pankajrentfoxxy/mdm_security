@@ -15,6 +15,8 @@ public sealed record HardwareInfo(string Manufacturer, string Model, string? Tpm
 public interface IDeviceRegistry
 {
     Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default);
+    /// <summary>Asset ids for display in lists (one query). Ids not in this tenant are absent.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> AssetIdsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
     /// <summary>Moves lifecycle only if the device is currently in one of <paramref name="from"/>. Returns false otherwise.</summary>
     Task<bool> TransitionAsync(Guid deviceId, IReadOnlyCollection<string> from, string to, CancellationToken ct = default);
     Task SetCurrentEnrollmentAsync(Guid deviceId, Guid? enrollmentId, CancellationToken ct = default);
@@ -201,7 +203,7 @@ public sealed class HeartbeatOptions
 
 /// <summary>A tenant as other modules see it. Implemented by Tenancy.</summary>
 public sealed record TenantInfo(Guid Id, string Slug, string DisplayName, string Status, string Plan, bool IsPlatform, int DeviceQuota,
-    string? SupportContact, string? DeviceCaCertificatePem, int OfflineAlertDays = 3)
+    string? SupportContact, string? DeviceCaCertificatePem, int OfflineAlertDays = 3, string CustomerType = "vendor")
 {
     public bool IsActive => Status == "active";
 }

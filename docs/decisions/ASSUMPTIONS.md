@@ -142,3 +142,14 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | M3-7 | The credential provider ships but is off by default (`LOCKPROVIDER`) until the VM runbook passes. Until then, offline codes cannot be entered on the device. | High for offline unlock: enable per model after the runbook. |
 | M3-8 | The watchdog restores only for warehouse and `rdc_only` devices, and is alert-only for co-managed and customer-MDM devices. Supersedes M2-9. | Low. |
 | M3-9 | Only a Security Approver verifies a decommission. The Devisafe wipe certificate is signed with a platform key, not the tenant's. | Low. |
+
+## Assumptions introduced in Phase U
+
+| ID | Assumption | Risk if wrong |
+|---|---|---|
+| U-1 | A business customer differs from a vendor only in wording; features and guardrails are identical (ADR-0023). | Low: one mapping file. |
+| U-2 | Business customers send employees and assignments through the existing CRM events, not a separate HR connector. | Medium: an HR connector in M4 if buyers ask. |
+| U-3 | The device notice shows the tenant's display name as the sender. | Low. |
+| U-4 | Times in the console are shown in IST for every tenant. | Medium: per-tenant time zone before selling outside India (M4). |
+| U-5 | The demo data (`rdc-sim --demo`) uses fictional companies and is for local and staging use only. | Low. |
+

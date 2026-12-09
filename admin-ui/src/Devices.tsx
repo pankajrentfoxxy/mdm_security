@@ -1,109 +1,157 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Anchor, Badge, Button, Checkbox, Code, CopyButton, Grid, Group, Modal, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, Title,
+  Alert, Anchor, Badge, Button, Checkbox, Code, CopyButton, Group, Loader, Modal, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Tabs, Text,
+  TextInput, Textarea, ThemeIcon, Title,
 } from '@mantine/core';
+import {
+  IconActivity, IconArrowLeft, IconCpu, IconDeviceLaptop, IconLock, IconPlus, IconRefresh, IconSearch, IconShieldCheck, IconTimeline,
+} from '@tabler/icons-react';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { HeartbeatTimeline } from './HeartbeatTimeline';
-import { RequestCommand } from './Commands';
-import { DeviceProtection } from './Protection';
-import { DeviceEscrow, DeviceLocks } from './VendorLock';
+import { RequestCommand, StateBadge, commandLabel } from './Commands';
+import { HardwareBaseline, Lifecycle, ProtectionChecklist, SeverityBadge, UpdateSettings } from './Protection';
+import { DeviceEscrow, DeviceLocks, RequestVendorLock } from './VendorLock';
+import { alertTitle } from './alertText';
+import { navigate, useRoute } from './router';
+import { lifecycleLabel, termsFor } from './terms';
 import { formatIst } from './time';
+import { EmptyState, Facts, Help, PageHeader, Section, Status } from './ui';
 
-// Neutral wording only: presence describes missed heartbeats, never theft or intent.
-const presenceLabel: Record<string, { label: string; color: string }> = {
-  online: { label: 'Online', color: 'green' },
-  stale: { label: 'Missed heartbeats', color: 'yellow' },
-  offline: { label: 'No heartbeat for 24 h+', color: 'gray' },
-  never_seen: { label: 'Never seen', color: 'gray' },
+// Neutral wording only: presence describes missed reports, never theft or intent.
+const PRESENCE: Record<string, { label: string; tone: 'good' | 'warn' | 'neutral' }> = {
+  online: { label: 'Online', tone: 'good' },
+  stale: { label: 'Missed reports', tone: 'warn' },
+  offline: { label: 'Silent 24 h+', tone: 'neutral' },
+  never_seen: { label: 'Never reported', tone: 'neutral' },
 };
 
 export function PresenceBadge({ presence }: { presence: string }) {
-  const p = presenceLabel[presence] ?? { label: presence, color: 'gray' };
-  return <Badge color={p.color} variant="light">{p.label}</Badge>;
+  const p = PRESENCE[presence] ?? { label: presence, tone: 'neutral' as const };
+  return <Status tone={p.tone}>{p.label}</Status>;
 }
 
 const label = (s: string) => s.replaceAll('_', ' ');
+const POWER: Record<string, string> = { ac: 'Plugged in', battery: 'On battery' };
+const NETWORK: Record<string, string> = { wired: 'Wired', wifi: 'Wi-Fi', cellular: 'Mobile data', none: 'No network' };
+const MANAGED_BY: Record<string, string> = { rdc_only: 'Devisafe Everywhere only', co_managed: "Shared with the customer's IT", customer_mdm: "The customer's own MDM" };
+const LIFECYCLES = ['in_stock', 'provisioning', 'qc_passed', 'dispatched', 'returned', 'reimaging', 'decommissioned'];
 
-export function DeviceList({ canRegister, onOpen }: { canRegister: boolean; onOpen: (id: string) => void }) {
-  const [presence, setPresence] = useState<string | null>(null);
-  const [q, setQ] = useState('');
+export function DeviceList({ me, canRegister, onOpen }: { me: Schemas['MeDto']; canRegister: boolean; onOpen: (id: string) => void }) {
+  const t = termsFor(me);
+  const { query } = useRoute();
+  const [presence, setPresence] = useState<string>(query.get('presence') ?? 'all');
+  const [lifecycle, setLifecycle] = useState<string | null>(query.get('lifecycle') ?? null);
+  const [q, setQ] = useState(query.get('q') ?? '');
   const [registering, setRegistering] = useState(false);
-  const devices = useQuery({
-    queryKey: ['devices', presence, q],
-    queryFn: async () => (await api.GET('/v1/devices', { params: { query: { presence: presence ?? undefined, q: q || undefined, limit: 200 } } })).data!,
+  const fleet = useQuery({ queryKey: ['fleet'], queryFn: async () => (await api.GET('/v1/fleet/summary')).data!, retry: false });
+  const devices = useInfiniteQuery({
+    queryKey: ['devices', presence, lifecycle, q],
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: Schemas['PageOfDeviceListItemDto']) => last.next_cursor ?? undefined,
+    queryFn: async ({ pageParam }) => (await api.GET('/v1/devices', {
+      params: { query: { presence: presence === 'all' ? undefined : presence, lifecycle_state: lifecycle ?? undefined, q: q.trim() || undefined, cursor: pageParam, limit: 50 } },
+    })).data!,
   });
+  const rows = devices.data?.pages.flatMap((p) => p.items) ?? [];
+  const f = fleet.data;
+  const count = (n?: number) => (n == null ? '' : ` (${n.toLocaleString('en-IN')})`);
 
   return (
-    <Stack>
-      <Group justify="space-between">
-        <Title order={3}>Devices</Title>
-        {canRegister && <Button onClick={() => setRegistering(true)}>Register device</Button>}
-      </Group>
-      <Group>
-        <TextInput label="Serial or asset ID" placeholder="starts with…" value={q} onChange={(e) => setQ(e.currentTarget.value)} />
-        <Select label="Presence" clearable value={presence} onChange={setPresence}
-          data={Object.entries(presenceLabel).map(([value, p]) => ({ value, label: p.label }))} />
-      </Group>
-      {devices.error && <ErrorBox error={devices.error} />}
-      <Table striped highlightOnHover>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>Asset ID</Table.Th><Table.Th>Serial</Table.Th><Table.Th>Model</Table.Th><Table.Th>Lifecycle</Table.Th>
-            <Table.Th>Presence</Table.Th><Table.Th>Last heartbeat (IST)</Table.Th><Table.Th>Enrolled</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {devices.data?.items.map((d) => (
-            <Table.Tr key={d.id}>
-              <Table.Td><Anchor component="button" onClick={() => onOpen(d.id)}>{d.rentfoxxy_asset_id}</Anchor></Table.Td>
-              <Table.Td>{d.serial_number}</Table.Td>
-              <Table.Td>{d.manufacturer} {d.model}</Table.Td>
-              <Table.Td>{label(d.lifecycle_state)}{d.business_critical && <Badge ml="xs" variant="outline">business critical</Badge>}</Table.Td>
-              <Table.Td><PresenceBadge presence={d.presence} /></Table.Td>
-              <Table.Td>{formatIst(d.last_seen_at)}</Table.Td>
-              <Table.Td>{d.enrolled ? 'Yes' : 'No'}</Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {devices.data?.next_cursor && <Text size="sm" c="dimmed">Showing the first 200. Narrow the search to see more.</Text>}
-      <RegisterDevice opened={registering} onClose={() => setRegistering(false)} />
-    </Stack>
+    <>
+      <PageHeader title="Devices" description="Every laptop your organisation manages. Click one to see its health, protection and history."
+        actions={canRegister && <Button leftSection={<IconPlus size={16} />} onClick={() => setRegistering(true)}>Add a device</Button>} />
+      <Stack>
+        <Paper p="md">
+          <Group align="flex-end" gap="md" wrap="wrap">
+            <TextInput label="Search" placeholder="Asset ID, serial number or model" value={q} onChange={(e) => setQ(e.currentTarget.value)}
+              leftSection={<IconSearch size={16} />} w={320} />
+            <div>
+              <Text size="sm" fw={500} mb={4}>Reporting</Text>
+              <SegmentedControl value={presence} onChange={setPresence} data={[
+                { value: 'all', label: `All${count(f?.total)}` },
+                { value: 'online', label: `Online${count(f?.online)}` },
+                { value: 'stale', label: `Missed${count(f?.stale)}` },
+                { value: 'offline', label: `Silent${count(f?.offline)}` },
+              ]} />
+            </div>
+            <Select label="Stage" placeholder="Any stage" clearable value={lifecycle} onChange={setLifecycle} w={220}
+              data={LIFECYCLES.map((l) => ({ value: l, label: lifecycleLabel(l, t) }))} />
+          </Group>
+        </Paper>
+        {devices.error && <ErrorBox error={devices.error} />}
+        <Paper p={0} style={{ overflow: 'hidden' }}>
+          {devices.isLoading ? <Group justify="center" p="xl"><Loader /></Group> : rows.length === 0 ? (
+            <EmptyState icon={IconDeviceLaptop} title="No devices match" action={canRegister && <Button variant="light" onClick={() => setRegistering(true)}>Add a device</Button>}>
+              {q || lifecycle || presence !== 'all' ? 'Try clearing the search or filters.' : 'Add your first device, then install the agent on it from "Set up new devices".'}
+            </EmptyState>
+          ) : (
+            <Table.ScrollContainer minWidth={900}>
+              <Table highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Device</Table.Th><Table.Th>Serial</Table.Th><Table.Th>Reporting</Table.Th><Table.Th>Stage</Table.Th>
+                    <Table.Th>Agent</Table.Th><Table.Th>Last report (IST)</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {rows.map((d) => (
+                    <Table.Tr key={d.id} className="ds-row-link" onClick={() => onOpen(d.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(d.id); }}>
+                      <Table.Td>
+                        <Group gap="sm" wrap="nowrap">
+                          <ThemeIcon variant="light" color="ds" radius="md" size={36}><IconDeviceLaptop size={20} stroke={1.6} /></ThemeIcon>
+                          <div>
+                            <Text size="sm" fw={700}>{d.rentfoxxy_asset_id}{d.business_critical && <Badge ml={6} size="xs" color="orange">business critical</Badge>}</Text>
+                            <Text size="xs" c="dimmed">{d.manufacturer} {d.model}</Text>
+                          </div>
+                        </Group>
+                      </Table.Td>
+                      <Table.Td><Text size="sm" className="ds-mono">{d.serial_number}</Text></Table.Td>
+                      <Table.Td><PresenceBadge presence={d.presence} /></Table.Td>
+                      <Table.Td><Text size="sm">{lifecycleLabel(d.lifecycle_state, t)}</Text></Table.Td>
+                      <Table.Td>{d.enrolled ? <Status tone="good" size="sm">Installed</Status> : <Status tone="neutral" size="sm">Not installed</Status>}</Table.Td>
+                      <Table.Td style={{ whiteSpace: 'nowrap' }}><Text size="sm">{formatIst(d.last_seen_at)}</Text></Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          )}
+        </Paper>
+        {devices.hasNextPage && (
+          <Group justify="center"><Button variant="default" onClick={() => void devices.fetchNextPage()} loading={devices.isFetchingNextPage}>Show more devices</Button></Group>
+        )}
+      </Stack>
+      <RegisterDevice opened={registering} onClose={() => setRegistering(false)} assetLabel={t.assetId} />
+    </>
   );
 }
 
-function RegisterDevice({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+function RegisterDevice({ opened, onClose, assetLabel }: { opened: boolean; onClose: () => void; assetLabel: string }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ rentfoxxy_asset_id: '', serial_number: '', manufacturer: '', model: '', business_critical: false });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.currentTarget.value });
   const register = useMutation({
     mutationFn: async () => (await api.POST('/v1/devices', { body: { ...form, reason: null } })).data!,
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['devices'] }); onClose(); },
+    onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ['devices'] }); onClose(); navigate(`/devices/${d.id}`); },
   });
   return (
-    <Modal opened={opened} onClose={onClose} title="Register device">
+    <Modal opened={opened} onClose={onClose} title="Add a device" size="md">
       <Stack>
-        <TextInput label="RentFoxxy asset ID" required value={form.rentfoxxy_asset_id} onChange={set('rentfoxxy_asset_id')} />
-        <TextInput label="Serial number (BIOS)" required value={form.serial_number} onChange={set('serial_number')} />
-        <TextInput label="Manufacturer" required value={form.manufacturer} onChange={set('manufacturer')} />
-        <TextInput label="Model" required value={form.model} onChange={set('model')} />
-        <Checkbox label="Business critical" checked={form.business_critical}
+        <Text size="sm" c="dimmed">Register the laptop first. Then install the agent on it from "Set up new devices".</Text>
+        <TextInput label={assetLabel} description="Your own reference for this laptop" required value={form.rentfoxxy_asset_id} onChange={set('rentfoxxy_asset_id')} />
+        <TextInput label="Serial number" description="As shown in the BIOS or on the label underneath" required value={form.serial_number} onChange={set('serial_number')} />
+        <SimpleGrid cols={2}>
+          <TextInput label="Make" placeholder="Dell, HP, Lenovo…" required value={form.manufacturer} onChange={set('manufacturer')} />
+          <TextInput label="Model" placeholder="Latitude 5440" required value={form.model} onChange={set('model')} />
+        </SimpleGrid>
+        <Checkbox label="Business critical (extra warning before anyone locks it)" checked={form.business_critical}
           onChange={(e) => setForm({ ...form, business_critical: e.currentTarget.checked })} />
         {register.error && <ErrorBox error={register.error} />}
-        <Button loading={register.isPending} onClick={() => register.mutate()}>Register</Button>
+        <Button loading={register.isPending} onClick={() => register.mutate()}>Add device</Button>
       </Stack>
     </Modal>
-  );
-}
-
-function Field({ name, value }: { name: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <Text size="xs" c="dimmed">{name}</Text>
-      <Text size="sm">{value ?? '—'}</Text>
-    </div>
   );
 }
 
@@ -115,102 +163,184 @@ type Inventory = {
 
 const gb = (b?: number | null) => (b ? `${Math.round(b / 1e9)} GB` : '—');
 const yesNo = (v?: boolean | null) => (v === undefined || v === null ? 'Unknown' : v ? 'Yes' : 'No');
+const TABS = ['overview', 'security', 'lock', 'hardware', 'activity', 'lifecycle'] as const;
 
-export function DeviceDetail({ id, perms, onBack }: { id: string; perms: Set<string>; onBack: () => void }) {
-  const detail = useQuery({ queryKey: ['device', id], queryFn: async () => (await api.GET('/v1/devices/{id}', { params: { path: { id } } })).data! });
-  const timeline = useQuery({
-    queryKey: ['device', id, 'heartbeats'],
-    queryFn: async () => (await api.GET('/v1/devices/{id}/heartbeats', { params: { path: { id }, query: { hours: 48 } } })).data!,
-  });
+export function DeviceDetail({ id, tab, me, perms, onBack }: { id: string; tab?: string; me: Schemas['MeDto']; perms: Set<string>; onBack: () => void }) {
+  const t = termsFor(me);
+  const detail = useQuery({ queryKey: ['device', id], queryFn: async () => (await api.GET('/v1/devices/{id}', { params: { path: { id } } })).data!, refetchInterval: 30_000 });
   if (detail.error) return <ErrorBox error={detail.error} />;
   const d = detail.data;
-  if (!d) return null;
-  const inv = (d.latest_inventory ?? null) as Inventory | null;
+  if (!d) return <Group justify="center" p="xl"><Loader /></Group>;
   const hb = d.latest_heartbeat;
+  const active = (TABS as readonly string[]).includes(tab ?? '') ? tab! : 'overview';
+  const a = d.assignment;
 
   return (
-    <Stack>
-      <Anchor component="button" onClick={onBack} size="sm">← Devices</Anchor>
-      <Group justify="space-between" align="flex-end">
-        <div>
-          <Title order={3}>{d.rentfoxxy_asset_id}</Title>
-          <Text c="dimmed">{d.manufacturer} {d.model} · serial {d.serial_number}</Text>
-        </div>
-        <Group>
-          <PresenceBadge presence={d.presence} />
-          <Badge variant="outline">{label(d.lifecycle_state)}</Badge>
-          {d.open_alerts > 0 && <Badge color="orange">{d.open_alerts} open alerts</Badge>}
-          <RequestCommand device={d} perms={perms} />
+    <>
+      <Anchor component="button" onClick={onBack} size="sm" mb="sm"><Group gap={4}><IconArrowLeft size={14} /> All devices</Group></Anchor>
+      <Paper p="lg" mb="lg">
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="md">
+          <Group gap="md" wrap="nowrap">
+            <ThemeIcon variant="light" color="ds" radius="lg" size={56}><IconDeviceLaptop size={32} stroke={1.5} /></ThemeIcon>
+            <div>
+              <Group gap="xs">
+                <Title order={2} fz={24}>{d.rentfoxxy_asset_id}</Title>
+                <PresenceBadge presence={d.presence} />
+                {d.open_alerts > 0 && <Badge color="orange" style={{ cursor: 'pointer' }} onClick={() => navigate(`/devices/${id}/activity`)}>{d.open_alerts} open alert{d.open_alerts > 1 ? 's' : ''}</Badge>}
+                {d.business_critical && <Badge color="orange" variant="outline">business critical</Badge>}
+              </Group>
+              <Text c="dimmed" size="sm" mt={2}>{d.manufacturer} {d.model} · serial <span className="ds-mono">{d.serial_number}</span></Text>
+              <Text size="sm" mt={4}>
+                {lifecycleLabel(d.lifecycle_state, t)}{a && <> · <b>{a.customer_name}</b> ({t.contract} {a.erp_contract_id})</>}
+              </Text>
+            </div>
+          </Group>
+          <Group gap="sm">
+            <RequestCommand device={d} perms={perms} />
+            <RequestVendorLock device={d} perms={perms} />
+          </Group>
         </Group>
-      </Group>
-      <Text size="xs" c="dimmed">Data as of {formatIst(d.as_of)}</Text>
-
-      {hb && !hb.os_supported && (
-        <Alert color="yellow" title="Unsupported OS build">{hb.os_edition} {hb.os_build} is below the supported minimum. The device is not blocked.</Alert>
-      )}
-
-      <DeviceProtection device={d} perms={perms} />
-      <SimpleGrid cols={{ base: 1, md: 2 }}>
-        <DeviceLocks device={d} perms={perms} />
-        <DeviceEscrow device={d} perms={perms} />
-      </SimpleGrid>
-
-      <Paper withBorder p="md">
-        <Title order={5} mb="xs">Heartbeats, last 48 hours</Title>
-        <Text size="xs" c="dimmed" mb="xs">Last heartbeat {formatIst(d.last_seen_at)}. Empty hours mean no heartbeat arrived (device off, asleep or offline).</Text>
-        {timeline.data && <HeartbeatTimeline buckets={timeline.data} />}
       </Paper>
 
-      <Grid>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Paper withBorder p="md" h="100%">
-            <Title order={5} mb="xs">Latest heartbeat</Title>
-            {hb ? (
-              <SimpleGrid cols={2}>
-                <Field name="OS" value={`${hb.os_edition} (${hb.os_build})`} />
-                <Field name="Agent version" value={hb.agent_version} />
-                <Field name="Power" value={`${label(hb.power)}${hb.battery_percent != null ? `, battery ${hb.battery_percent}%` : ''}`} />
-                <Field name="Network" value={label(hb.network)} />
-                <Field name="Service health" value={label(hb.service_health)} />
-                <Field name="Uptime" value={`${Math.floor(hb.uptime_s / 3600)} h`} />
-              </SimpleGrid>
-            ) : <Text size="sm" c="dimmed">No heartbeat yet.</Text>}
-          </Paper>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, md: 6 }}>
-          <Paper withBorder p="md" h="100%">
-            <Title order={5} mb="xs">Identity</Title>
-            {d.enrollment ? (
-              <SimpleGrid cols={2}>
-                <Field name="Key protection" value={d.enrollment.key_protection === 'tpm' ? 'TPM 2.0' : 'Software (DPAPI)'} />
-                <Field name="Certificate valid until" value={formatIst(d.enrollment.cert_not_after)} />
-                <Field name="Enrolled" value={formatIst(d.enrollment.enrolled_at)} />
-                <Field name="Thumbprint" value={<Code>{d.enrollment.cert_thumbprint.slice(0, 16)}…</Code>} />
-              </SimpleGrid>
-            ) : <Text size="sm" c="dimmed">Not enrolled.</Text>}
-          </Paper>
-        </Grid.Col>
-        <Grid.Col span={12}>
-          <Paper withBorder p="md">
-            <Title order={5} mb="xs">Inventory {d.inventory_captured_at && <Text span size="xs" c="dimmed">captured {formatIst(d.inventory_captured_at)}</Text>}</Title>
-            {inv ? (
-              <SimpleGrid cols={{ base: 2, md: 4 }}>
-                <Field name="CPU" value={inv.cpu} />
-                <Field name="RAM" value={gb(inv.ram_bytes)} />
-                <Field name="Disks" value={inv.disks?.map((x) => `${x.model ?? 'disk'} ${gb(x.size_bytes)}`).join(', ')} />
-                <Field name="BIOS" value={`${d.hardware_revision?.bios_vendor ?? ''} ${inv.bios_version ?? ''}`} />
-                <Field name="TPM" value={inv.tpm?.present ? `Present (${inv.tpm.version ?? 'unknown version'})` : 'Not present'} />
-                <Field name="Secure Boot" value={inv.secure_boot && label(inv.secure_boot)} />
-                <Field name="BitLocker (read-only)" value={inv.bitlocker_volumes?.map((v) => `${v.mount_point} ${v.protection}`).join(', ')} />
-                <Field name="Joined" value={`Domain ${yesNo(inv.domain_joined)} · Entra ${yesNo(inv.entra_joined)}`} />
-                <Field name="Other MDM present" value={yesNo(inv.mdm_enrolled)} />
-                <Field name="User signed in" value={yesNo(inv.user_logged_on)} />
-              </SimpleGrid>
-            ) : <Text size="sm" c="dimmed">No inventory yet.</Text>}
-          </Paper>
-        </Grid.Col>
-      </Grid>
+      {hb && !hb.os_supported && (
+        <Alert color="yellow" title="Windows version is out of support" mb="md">{hb.os_edition} {hb.os_build} is older than the supported minimum. Nothing is blocked; plan an update.</Alert>
+      )}
+
+      <Tabs value={active} onChange={(v) => navigate(`/devices/${id}${v === 'overview' ? '' : `/${v}`}`)} keepMounted={false}>
+        <Tabs.List mb="lg">
+          <Tabs.Tab value="overview" leftSection={<IconTimeline size={16} />}>Overview</Tabs.Tab>
+          <Tabs.Tab value="security" leftSection={<IconShieldCheck size={16} />}>Security</Tabs.Tab>
+          <Tabs.Tab value="lock" leftSection={<IconLock size={16} />}>Lock and recovery</Tabs.Tab>
+          <Tabs.Tab value="hardware" leftSection={<IconCpu size={16} />}>Hardware</Tabs.Tab>
+          <Tabs.Tab value="activity" leftSection={<IconActivity size={16} />}>Activity</Tabs.Tab>
+          <Tabs.Tab value="lifecycle" leftSection={<IconRefresh size={16} />}>Lifecycle</Tabs.Tab>
+        </Tabs.List>
+
+        <Tabs.Panel value="overview"><Overview d={d} t={t} /></Tabs.Panel>
+        <Tabs.Panel value="security">
+          <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg"><ProtectionChecklist device={d} /><DeviceEscrow device={d} perms={perms} /></SimpleGrid>
+        </Tabs.Panel>
+        <Tabs.Panel value="lock"><DeviceLocks device={d} perms={perms} /></Tabs.Panel>
+        <Tabs.Panel value="hardware">
+          <Stack gap="lg"><Hardware d={d} /><HardwareBaseline device={d} perms={perms} /></Stack>
+        </Tabs.Panel>
+        <Tabs.Panel value="activity"><Activity id={id} /></Tabs.Panel>
+        <Tabs.Panel value="lifecycle">
+          <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
+            <Lifecycle device={d} perms={perms} />
+            {perms.has('lifecycle_manage') && <UpdateSettings id={id} />}
+          </SimpleGrid>
+        </Tabs.Panel>
+      </Tabs>
+      <Text size="xs" c="dimmed" mt="lg">Data as of {formatIst(d.as_of)}. Refreshes every 30 seconds.</Text>
+    </>
+  );
+}
+
+function Overview({ d, t }: { d: Schemas['DeviceDetailDto']; t: ReturnType<typeof termsFor> }) {
+  const timeline = useQuery({
+    queryKey: ['device', d.id, 'heartbeats'],
+    queryFn: async () => (await api.GET('/v1/devices/{id}/heartbeats', { params: { path: { id: d.id }, query: { hours: 48 } } })).data!,
+  });
+  const hb = d.latest_heartbeat;
+  const a = d.assignment;
+  return (
+    <Stack gap="lg">
+      <Section title={<Group gap={4}>Reports, last 48 hours<Help>The agent reports in every few minutes. An empty hour means no report arrived: the laptop was off, asleep or offline. It never means anything more by itself.</Help></Group>}
+        description={`Last report ${formatIst(d.last_seen_at)}.`}>
+        {timeline.data ? <HeartbeatTimeline buckets={timeline.data} /> : <Loader size="sm" />}
+      </Section>
+      <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="lg">
+        <Section title="Right now">
+          {hb ? (
+            <Facts items={[
+              ['Windows', `${hb.os_edition} (${hb.os_build})`],
+              ['Power', `${POWER[hb.power] ?? label(hb.power)}${hb.battery_percent != null ? `, battery ${hb.battery_percent}%` : ''}`],
+              ['Network', NETWORK[hb.network] ?? label(hb.network)],
+              ['Running for', `${Math.floor(hb.uptime_s / 3600)} h`],
+              ['Agent', `${hb.agent_version} · ${label(hb.service_health)}`],
+            ]} />
+          ) : <Text size="sm" c="dimmed">No report yet. Install the agent from "Set up new devices".</Text>}
+        </Section>
+        <Section title={t.customer === 'employee' ? 'Assigned to' : 'With customer'}>
+          {a ? (
+            <Facts items={[
+              [t.customer === 'employee' ? 'Employee' : 'Customer', a.customer_name],
+              [t.contract === 'assignment' ? 'Assignment' : 'Contract', `${a.erp_contract_id} (${a.contract_status})`],
+              ['Since', formatIst(a.dispatched_at)],
+              ['Lock allowed', a.lock_allowed ? 'Yes' : 'No'],
+              ['Messages allowed', a.notices_allowed ? 'Yes' : 'No'],
+              ['Managed by', MANAGED_BY[a.management_model] ?? label(a.management_model)],
+            ]} />
+          ) : <Text size="sm" c="dimmed">Not with a {t.customer} right now.</Text>}
+        </Section>
+        <Section title="Device identity">
+          {d.enrollment ? (
+            <Facts cols={1} items={[
+              ['Identity key', d.enrollment.key_protection === 'tpm' ? 'Protected by the security chip (TPM 2.0)' : 'Software-protected (no TPM)'],
+              ['Certificate valid until', formatIst(d.enrollment.cert_not_after)],
+              ['Agent installed', formatIst(d.enrollment.enrolled_at)],
+            ]} />
+          ) : <Text size="sm" c="dimmed">The agent is not installed.</Text>}
+        </Section>
+      </SimpleGrid>
     </Stack>
+  );
+}
+
+function Hardware({ d }: { d: Schemas['DeviceDetailDto'] }) {
+  const inv = (d.latest_inventory ?? null) as Inventory | null;
+  return (
+    <Section title="Hardware and software" description={d.inventory_captured_at ? `Reported ${formatIst(d.inventory_captured_at)}.` : undefined}>
+      {inv ? (
+        <Facts cols={3} items={[
+          ['Processor', inv.cpu], ['Memory', inv.ram_bytes ? `${Math.round(inv.ram_bytes / 2 ** 30)} GB` : '—'], ['Disks', inv.disks?.map((x) => `${x.model ?? 'disk'} ${gb(x.size_bytes)}`).join(', ')],
+          ['BIOS', `${d.hardware_revision?.bios_vendor ?? ''} ${inv.bios_version ?? ''}`.trim() || null],
+          ['Security chip (TPM)', inv.tpm?.present ? `Present (${inv.tpm.version ?? 'unknown version'})` : 'Not present'],
+          ['Secure Boot', inv.secure_boot && label(inv.secure_boot)],
+          ['Disk encryption', inv.bitlocker_volumes?.map((v) => `${v.mount_point} ${v.protection}`).join(', ')],
+          ['Company directory', `Domain ${yesNo(inv.domain_joined)} · Entra ${yesNo(inv.entra_joined)}`],
+          ['Another MDM present', yesNo(inv.mdm_enrolled)],
+        ]} />
+      ) : <EmptyState icon={IconCpu} title="No hardware report yet">It arrives shortly after the agent is installed.</EmptyState>}
+    </Section>
+  );
+}
+
+function Activity({ id }: { id: string }) {
+  const commands = useQuery({ queryKey: ['commands', 'device', id], queryFn: async () => (await api.GET('/v1/commands', { params: { query: { device_id: id, limit: 20 } } })).data! });
+  const alerts = useQuery({ queryKey: ['alerts', 'device', id], queryFn: async () => (await api.GET('/v1/security-events', { params: { query: { device_id: id, limit: 20 } } })).data! });
+  return (
+    <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
+      <Section title="Alerts" description="Warnings raised for this device, newest first.">
+        {alerts.data?.items.length === 0 ? <EmptyState icon={IconShieldCheck} title="No alerts for this device" /> : (
+          <Table>
+            <Table.Tbody>
+              {alerts.data?.items.map((e) => (
+                <Table.Tr key={e.id}>
+                  <Table.Td w={90}><SeverityBadge severity={e.severity} /></Table.Td>
+                  <Table.Td><Text size="sm" fw={600}>{alertTitle(e.type)}</Text><Text size="xs" c="dimmed">{formatIst(e.created_at)} · {e.status}</Text></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </Section>
+      <Section title="Commands" description="What was sent to this device and what happened.">
+        {commands.data?.items.length === 0 ? <EmptyState icon={IconActivity} title="Nothing has been sent to this device" /> : (
+          <Table highlightOnHover>
+            <Table.Tbody>
+              {commands.data?.items.map((c) => (
+                <Table.Tr key={c.id} className="ds-row-link" onClick={() => navigate(`/commands/${c.id}`)}>
+                  <Table.Td><Text size="sm" fw={600}>{commandLabel(c.type)}</Text><Text size="xs" c="dimmed">{formatIst(c.created_at)}</Text></Table.Td>
+                  <Table.Td ta="right"><StateBadge state={c.state} /></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </Section>
+    </SimpleGrid>
   );
 }
 
@@ -240,9 +370,9 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
 
   return (
     <Stack>
-      <Title order={3}>Enrollment and QC</Title>
+      <PageHeader title="Set up new devices" description="Install the agent on a laptop before it goes out, then check it works: certificate, first report and a test message on screen." />
       {canCreateToken && (
-        <Paper withBorder p="md">
+        <Paper p="lg">
           <Title order={5} mb="xs">Start provisioning</Title>
           <Group align="flex-end">
             <Select searchable placeholder="Registered device (in stock)" w={360} data={devices.data?.items.map((d) => ({ value: d.id, label: `${d.rentfoxxy_asset_id} · ${d.serial_number}` })) ?? []}
@@ -262,8 +392,8 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
       )}
       {queue.error && <ErrorBox error={queue.error} />}
       {sendNotice.error && <ErrorBox error={sendNotice.error} />}
-      <Text size="sm" c="dimmed">The test notice shows a fixed RentFoxxy message on the laptop; close it there. QC needs certificate, heartbeat and test notice OK.</Text>
-      <Table striped>
+      <Text size="sm" c="dimmed">The test notice shows a fixed message on the laptop; close it there. QC needs certificate, heartbeat and test notice OK.</Text>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr>
             <Table.Th>Asset ID</Table.Th><Table.Th>Serial</Table.Th><Table.Th>Certificate</Table.Th><Table.Th>Heartbeat</Table.Th>

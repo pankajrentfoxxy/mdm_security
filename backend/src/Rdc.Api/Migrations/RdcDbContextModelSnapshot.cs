@@ -2417,6 +2417,11 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("CustomerType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("customer_type");
+
                     b.Property<string>("DeviceCaCertificatePem")
                         .HasColumnType("text")
                         .HasColumnName("device_ca_certificate_pem");

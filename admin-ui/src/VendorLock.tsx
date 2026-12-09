@@ -5,6 +5,7 @@ import {
 } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { PageHeader } from './ui';
 import { StepUpHint } from './Commands';
 import { formatIst } from './time';
 
@@ -118,7 +119,7 @@ export function DeviceLocks({ device, perms }: { device: Schemas['DeviceDetailDt
   const result = issue.data?.code ?? recover.data?.code;
 
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Group justify="space-between" mb="xs">
         <Title order={5}>Vendor Lock</Title>
         <RequestVendorLock device={device} perms={perms} />
@@ -203,12 +204,12 @@ export function DeviceEscrow({ device, perms }: { device: Schemas['DeviceDetailD
   const value = reveal.data?.value ?? generate.data?.value;
   const canRead = perms.has('secret_escrow_read');
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Group justify="space-between" mb="xs">
         <Title order={5}>Escrowed secrets</Title>
         {perms.has('secret_escrow_read') && <Button size="xs" variant="default" onClick={() => setBios(true)}>New BIOS password…</Button>}
       </Group>
-      <Text size="xs" c="dimmed" mb="xs">BitLocker recovery keys are sent by the agent daily. BIOS passwords are generated here and set with the OEM tool (runbook bios-password.md).</Text>
+      <Text size="xs" c="dimmed" mb="xs">Recovery keys the agent sends every day, and firmware (BIOS) passwords created here. Viewing one needs a reason and is recorded.</Text>
       {list.error && <ErrorBox error={list.error} />}
       {list.data?.length === 0 && <Text size="sm" c="dimmed">Nothing escrowed yet.</Text>}
       {(list.data?.length ?? 0) > 0 && (
@@ -260,7 +261,7 @@ export function LockKillSwitch() {
   const s = state.data;
   return (
     <Stack maw={720}>
-      <Title order={3}>Vendor Lock kill switch</Title>
+      <PageHeader title="Vendor Lock kill switch" description="An emergency brake for the whole platform: stops every Vendor Lock on every device at the next report." />
       <Text size="sm">Use this if Vendor Lock misbehaves across tenants. While it is on, every agent stops enforcing locks and check-in deadlines at its next
         heartbeat and the sign-in screen goes back to normal. Lock records stay as they are. Turning it off resumes enforcement.</Text>
       {state.error && <ErrorBox error={state.error} />}

@@ -26,7 +26,7 @@ public sealed record MeDto(Guid Id, string Email, string DisplayName, IReadOnlyL
     MeTenantDto? Tenant = null, Guid? SupportGrantId = null);
 
 /// <summary>The tenant the session acts in. For a platform user under a support grant: the customer tenant.</summary>
-public sealed record MeTenantDto(Guid Id, string Slug, string DisplayName, string Plan, string Status, bool IsPlatform);
+public sealed record MeTenantDto(Guid Id, string Slug, string DisplayName, string Plan, string Status, bool IsPlatform, string CustomerType = "vendor");
 
 public sealed record RoleAssignmentDto(Guid Id, Role Role, Guid GrantedBy, DateTimeOffset GrantedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? RevokedAt);
 
@@ -103,7 +103,7 @@ public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercen
 
 public sealed record SecurityEventDto(Guid Id, Guid? DeviceId, string Type, string Severity, string Source, JsonNode? Details,
     bool? SignatureValid, string Status, DateTimeOffset CreatedAt, Guid? AcknowledgedBy, DateTimeOffset? AcknowledgedAt, Guid? ResolvedBy,
-    DateTimeOffset? ResolvedAt, string? ResolutionNote);
+    DateTimeOffset? ResolvedAt, string? ResolutionNote, string? DeviceAssetId = null);
 
 public sealed record ComponentBaselineDto(string Source, DateTimeOffset SetAt, Guid? SetBy, string? Reason, JsonNode? Components);
 public sealed record ComponentChangeDto(string Class, string Change, string Component);
@@ -214,7 +214,7 @@ public sealed record CreateCommandRequest(string Type, System.Text.Json.Nodes.Js
 
 public sealed record CommandDto(Guid Id, Guid CorrelationId, Guid DeviceId, string Type, string Sensitivity, string State, string Reason,
     Guid RequestedBy, int ApprovalsRequired, int? PolicyVersion, string? KeyId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    DateTimeOffset? QueuedAt, DateTimeOffset? DeliveredAt, DateTimeOffset? ExecutedAt, string? ResultCode, string? ResultDetail);
+    DateTimeOffset? QueuedAt, DateTimeOffset? DeliveredAt, DateTimeOffset? ExecutedAt, string? ResultCode, string? ResultDetail, string? DeviceAssetId = null);
 
 public sealed record CommandTransitionDto(string? From, string To, string ActorType, string ActorId, string? Reason, DateTimeOffset At);
 
@@ -286,10 +286,10 @@ public sealed record BreakGlassActivationDto(Guid Id, Guid UserId, string Subjec
 
 public sealed record TenantDto(Guid Id, string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string KycStatus,
     string Plan, int DeviceQuota, string Region, string? SupportContact, Guid? DevicesureOrgId, string Status, string? SuspendedReason, bool IsPlatform,
-    DateTimeOffset CreatedAt, long? ActiveDevices = null, int OfflineAlertDays = 3);
+    DateTimeOffset CreatedAt, long? ActiveDevices = null, int OfflineAlertDays = 3, string CustomerType = "vendor");
 
 public sealed record CreateTenantRequest(string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string Plan,
-    int DeviceQuota, string? SupportContact, string Reason);
+    int DeviceQuota, string? SupportContact, string Reason, string? CustomerType = null);
 
 public sealed record TenantActionRequest(string Reason);
 

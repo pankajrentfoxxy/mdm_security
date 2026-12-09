@@ -170,7 +170,7 @@ internal sealed partial class LockHost(AgentSettings settings, SessionBridge ses
         if (t.WarnHoursLeft is { } h)
             await session.ShowNoticeAsync(Guid.NewGuid(),
                 $"This laptop has not reached its vendor for a while. Connect it to the internet within {h} hours, or it will be restricted until it does.",
-                e.State.Display?["support_contact"]?.GetValue<string>() ?? "your vendor", ct);
+                e.State.Display?["support_contact"]?.GetValue<string>() ?? "your vendor", e.State.Display?["vendor_name"]?.GetValue<string>(), ct);
         if (!t.Restricted) { _enforced = false; return; }
         if (!settings.MachineScope || !ConsoleSessionUnlocked()) return;
         if (_enforced && clock.GetUtcNow() - _lastBypassEvent > TimeSpan.FromMinutes(10))

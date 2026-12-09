@@ -62,6 +62,7 @@ public sealed class NoticeAndAccessTests(RdcFixture fixture) : PipelineTestBase(
         Assert.Contains("it@acme.test", text, StringComparison.Ordinal); // support contact from the customer record
         Assert.DoesNotContain("{", text, StringComparison.Ordinal);
         Assert.Equal(adminTpl.Version, env["payload"]!["template_version"]!.GetValue<int>());
+        Assert.False(string.IsNullOrEmpty(env["payload"]!["vendor_name"]?.GetValue<string>())); // the device shows who manages it (ADR-0023)
 
         // Shown and dismissed times come back signed by the device.
         await Ok<JsonObject>(await dev.Agent.PostAsJsonAsync($"/v1/agents/commands/{cmd.Id}/receipt", Receipt(cmd.Id, dev)));

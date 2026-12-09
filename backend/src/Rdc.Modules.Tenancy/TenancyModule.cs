@@ -41,6 +41,8 @@ internal sealed class Tenant : IPlatformEntity
     public string? Gstin { get; set; }
     public KycStatus KycStatus { get; set; } = KycStatus.Pending;
     public string Plan { get; set; } = Plans.Track;
+    /// <summary>ADR-0023: vendor (rents or sells devices to customers) or business (tracks its own employees' devices). Changes wording, not rules.</summary>
+    public string CustomerType { get; set; } = "vendor";
     public int DeviceQuota { get; set; } = 25;
     public string FeatureFlags { get; set; } = "{}";
     public string Region { get; set; } = "in-central";
@@ -110,7 +112,7 @@ internal sealed class TenantDirectory(RdcDbContext db) : ITenants
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.DeviceCaCertificatePem, certificatePem), ct);
 
     internal static TenantInfo? Info(Tenant? t) => t is null ? null : new TenantInfo(t.Id, t.Slug, t.DisplayName, Snake.ToSnake(t.Status.ToString()),
-        t.Plan, t.IsPlatform, t.DeviceQuota, t.SupportContact, t.DeviceCaCertificatePem, t.OfflineAlertDays);
+        t.Plan, t.IsPlatform, t.DeviceQuota, t.SupportContact, t.DeviceCaCertificatePem, t.OfflineAlertDays, t.CustomerType);
 }
 
 internal static partial class TenancyEndpoints
@@ -147,7 +149,7 @@ internal static partial class TenancyEndpoints
 
     private static TenantDto Dto(Tenant t, long? devices = null) => new(t.Id, t.Slug, t.LegalName, t.DisplayName, t.RegistrationNo, t.Gstin,
         Snake.ToSnake(t.KycStatus.ToString()), t.Plan, t.DeviceQuota, t.Region, t.SupportContact, t.DevicesureOrgId, Snake.ToSnake(t.Status.ToString()),
-        t.SuspendedReason, t.IsPlatform, t.CreatedAt, devices, t.OfflineAlertDays);
+        t.SuspendedReason, t.IsPlatform, t.CreatedAt, devices, t.OfflineAlertDays, t.CustomerType);
 
     private static bool BadReason(string? r) => string.IsNullOrWhiteSpace(r) || r.Trim().Length < 10;
 
@@ -172,6 +174,8 @@ internal static partial class TenancyEndpoints
         if (string.IsNullOrWhiteSpace(req.LegalName) || string.IsNullOrWhiteSpace(req.DisplayName)) return Problems.Of(400, "invalid_name");
         if (!Plans.IsValid(req.Plan ?? "")) return Problems.Of(400, "invalid_plan", "track | protect | recover");
         if (req.DeviceQuota is < 1 or > 1_000_000) return Problems.Of(400, "invalid_quota");
+        var customerType = req.CustomerType ?? "vendor";
+        if (customerType is not ("vendor" or "business")) return Problems.Of(400, "invalid_customer_type", "vendor | business");
         if (BadReason(req.Reason)) return Problems.Of(400, "reason_required");
         if (await db.Set<Tenant>().AnyAsync(t => t.Slug == slug, ct)) return Problems.Of(409, "slug_taken");
 
@@ -179,6 +183,7 @@ internal static partial class TenancyEndpoints
         {
             Slug = slug, LegalName = req.LegalName.Trim(), DisplayName = req.DisplayName.Trim(), RegistrationNo = req.RegistrationNo?.Trim(),
             Gstin = req.Gstin?.Trim().ToUpperInvariant(), Plan = req.Plan!, DeviceQuota = req.DeviceQuota, SupportContact = req.SupportContact?.Trim(),
+            CustomerType = customerType,
         };
         await kms.EnsureTenantKeysAsync(t.Id, ct); // before the row: a tenant never exists without its keys
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
@@ -186,7 +191,7 @@ internal static partial class TenancyEndpoints
             db.Set<Tenant>().Add(t);
             await db.SaveChangesAsync(ct);
             await audit.AppendAsync(new AuditEntry("platform.tenant_created", "tenant", t.Id.ToString(),
-                After: new JsonObject { ["slug"] = t.Slug, ["plan"] = t.Plan, ["device_quota"] = t.DeviceQuota }, Reason: req.Reason.Trim()), ct);
+                After: new JsonObject { ["slug"] = t.Slug, ["plan"] = t.Plan, ["device_quota"] = t.DeviceQuota, ["customer_type"] = t.CustomerType }, Reason: req.Reason.Trim()), ct);
             await tx.CommitAsync(ct);
         }
         // The tenant's own chain starts with its creation (operator actions are visible to the tenant).

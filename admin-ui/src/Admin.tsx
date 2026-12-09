@@ -120,7 +120,7 @@ export function BreakGlassPanel({ me, users }: { me: Schemas['MeDto']; users: Sc
     onSuccess: () => { setDecide(null); refresh(); },
   });
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Group justify="space-between" mb="xs">
         <Title order={4}>Break-glass</Title>
         <Button size="xs" color="red" variant="light" disabled={sealed.length === 0} onClick={() => setReq({ userId: null, roles: [], reason: '' })}>Request activation…</Button>

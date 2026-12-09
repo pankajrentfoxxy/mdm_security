@@ -21,6 +21,8 @@ using Rdc.Agent.Core;
 //
 // Tokens come from the dev mock OIDC (client_credentials). Never point this at production.
 
+if (args.Contains("--demo")) return await Demo.RunAsync(args); // realistic local demo data (Demo.cs)
+
 var opt = Options.Parse(args);
 using var admin = new HttpClient { BaseAddress = opt.Admin };
 admin.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await DevTokenAsync(opt));

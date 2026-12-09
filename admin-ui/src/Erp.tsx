@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Code, Group, Modal, Paper, SegmentedControl, Select, Stack, Table, Text, Textarea, Title } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { PageHeader } from './ui';
 import { label } from './Commands';
 import { formatIst } from './time';
 
@@ -45,7 +46,7 @@ export function ErpSync({ perms }: { perms: Set<string> }) {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={3}>ERP Sync</Title>
+        <PageHeader title="CRM / ERP sync" description="Keeps devices, customers and contracts in step with your CRM. Differences are shown for a person to fix; nothing is changed automatically." />
         {s && <Text size="sm" c="dimmed">Data as of {formatIst(s.as_of)}</Text>}
       </Group>
       {summary.error && <ErrorBox error={summary.error} />}
@@ -61,7 +62,7 @@ export function ErpSync({ perms }: { perms: Set<string> }) {
         </Group>
       )}
 
-      <Paper withBorder p="md">
+      <Paper p="lg">
         <Group justify="space-between" mb="xs">
           <Title order={5}>Messages</Title>
           <Group>
@@ -73,7 +74,7 @@ export function ErpSync({ perms }: { perms: Set<string> }) {
           </Group>
         </Group>
         {messages.error && <ErrorBox error={messages.error} />}
-        <Table striped>
+        <Table highlightOnHover>
           <Table.Thead>
             <Table.Tr><Table.Th>Occurred (IST)</Table.Th><Table.Th>Type</Table.Th><Table.Th>Status</Table.Th><Table.Th>Attempts</Table.Th><Table.Th>Error</Table.Th><Table.Th /></Table.Tr>
           </Table.Thead>
@@ -93,14 +94,14 @@ export function ErpSync({ perms }: { perms: Set<string> }) {
         </Table>
       </Paper>
 
-      <Paper withBorder p="md">
+      <Paper p="lg">
         <Group justify="space-between" mb="xs">
           <Title order={5}>Reconciliation mismatches</Title>
           {manage && <Button size="xs" variant="default" onClick={() => reconcile.mutate()} loading={reconcile.isPending}>Run now</Button>}
         </Group>
         <Text size="sm" c="dimmed" mb="xs">Differences between the CRM and RDC. Nothing is corrected automatically: fix the source, then mark reviewed.</Text>
         {mismatches.error && <ErrorBox error={mismatches.error} />}
-        <Table striped>
+        <Table highlightOnHover>
           <Table.Thead><Table.Tr><Table.Th>Asset</Table.Th><Table.Th>Difference</Table.Th><Table.Th>CRM</Table.Th><Table.Th>RDC</Table.Th><Table.Th>Seen (IST)</Table.Th><Table.Th /></Table.Tr></Table.Thead>
           <Table.Tbody>
             {mismatches.data?.map((m) => (
@@ -131,7 +132,7 @@ export function ErpSync({ perms }: { perms: Set<string> }) {
 
 function Tile({ name, lines }: { name: string; lines: string[] }) {
   return (
-    <Paper withBorder p="sm" miw={220}>
+    <Paper p="md" miw={220}>
       <Text fw={600} size="sm">{name}</Text>
       {lines.map((l) => <Text key={l} size="sm">{l}</Text>)}
     </Paper>

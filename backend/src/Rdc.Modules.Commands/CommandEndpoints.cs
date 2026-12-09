@@ -34,7 +34,7 @@ internal static class CommandEndpoints
             .WithSummary("Withdraw a command not yet delivered. Requester, or anyone who may approve commands.");
         app.MapPost("/v1/devices/{id:guid}/qc/test-notice", QcTestNotice).WithTags("Devices")
             .Produces<CommandDto>(201).ProducesProblem(404).ProducesProblem(422).RequirePermission(Permission.QcSignOff)
-            .WithSummary("QC check: send the fixed RentFoxxy test notice to a device that is not yet dispatched.");
+            .WithSummary("QC check: send the fixed test notice to a device that is not yet dispatched.");
     }
 
     internal static CommandDto ToDto(Command c) => new(c.Id, c.CorrelationId, c.DeviceId, c.Type, Snake.ToSnake(c.Sensitivity.ToString()),
@@ -85,8 +85,9 @@ internal static class CommandEndpoints
     private static NoticeContext Context(DeviceRef d, ContractTerms? t) => new(d.AssetId, t?.CustomerName, t?.ErpContractId, t?.SupportContact);
 
     /// <summary>Signed payload of show_notice: only server-rendered, approved text (spec "notices show only approved text").</summary>
-    private static string NoticePayload(RenderedNotice n) => new JsonObject
+    private static string NoticePayload(RenderedNotice n, string? vendorName) => new JsonObject
     {
+        ["vendor_name"] = vendorName, // shown as the sender on the device (ADR-0023); never typed by the requester
         ["template_id"] = n.TemplateId?.ToString(), ["template_version"] = n.TemplateVersion, ["category"] = n.Category,
         ["text"] = n.Text, ["support_contact"] = n.SupportContact,
     }.ToJsonString();
@@ -215,7 +216,7 @@ internal static class CommandEndpoints
         var c = new Command
         {
             Id = commandId ?? Guid.CreateVersion7(),
-            CorrelationId = actor.CorrelationId, DeviceId = deviceId, Type = type, Payload = payload ?? (notice is null ? "{}" : NoticePayload(notice)), Reason = reason,
+            CorrelationId = actor.CorrelationId, DeviceId = deviceId, Type = type, Payload = payload ?? (notice is null ? "{}" : NoticePayload(notice, (await lockPolicy.TenantAsync(ct))?.DisplayName)), Reason = reason,
             RequestedBy = actor.UserId!.Value, Sensitivity = sensitivity, Nonce = CommandMachine.NewNonce(), CreatedAt = now,
             ExpiresAt = DateTimeOffset.FromUnixTimeSeconds((now + expiresIn).ToUnixTimeSeconds()), // whole seconds: the signed wire format
             BusinessCriticalAcknowledged = businessCriticalAck,
@@ -253,7 +254,7 @@ internal static class CommandEndpoints
         return TypedResults.Created($"/v1/commands/{c.Id}", ToDto(c));
     }
 
-    private static async Task<IResult> List(RdcDbContext db, Guid? deviceId, string? state, string? cursor, int? limit, CancellationToken ct)
+    private static async Task<IResult> List(RdcDbContext db, IDeviceRegistry devices, Guid? deviceId, string? state, string? cursor, int? limit, CancellationToken ct)
     {
         var q = db.Set<Command>().AsNoTracking();
         if (deviceId is { } d) q = q.Where(c => c.DeviceId == d);
@@ -269,7 +270,10 @@ internal static class CommandEndpoints
         }
         var n = Math.Clamp(limit ?? 50, 1, 200);
         var rows = await q.OrderByDescending(c => c.Id).Take(n + 1).ToListAsync(ct);
-        return TypedResults.Ok(new Page<CommandDto>(rows.Take(n).Select(ToDto).ToList(), rows.Count > n ? rows[n - 1].Id.ToString() : null));
+        var page = rows.Take(n).ToList();
+        var names = await devices.AssetIdsAsync(page.Select(c => c.DeviceId).Distinct().ToList(), ct);
+        return TypedResults.Ok(new Page<CommandDto>(page.Select(c => ToDto(c) with { DeviceAssetId = names.GetValueOrDefault(c.DeviceId) }).ToList(),
+            rows.Count > n ? rows[n - 1].Id.ToString() : null));
     }
 
     private static async Task<IResult> Detail(Guid id, RdcDbContext db, IDeviceRegistry devices, IApprovalStore approvals, INotices notices, CancellationToken ct)

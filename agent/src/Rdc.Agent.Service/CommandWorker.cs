@@ -65,7 +65,8 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                 if (c.Payload["text"]?.GetValue<string>() is not { Length: > 0 and <= 1000 } text
                     || c.Payload["support_contact"]?.GetValue<string>() is not { Length: > 0 and <= 200 } support)
                     return ExecutionResult.Fail("invalid_payload");
-                return await session.ShowNoticeAsync(c.CommandId, text, support, ct);
+                var vendor = c.Payload["vendor_name"]?.GetValue<string>() is { Length: > 0 and <= 100 } v ? v : null;
+                return await session.ShowNoticeAsync(c.CommandId, text, support, vendor, ct);
             case "refresh_inventory":
                 await api.InventoryAsync(Collectors.Inventory(state.DeviceId), ct);
                 return ExecutionResult.Ok;

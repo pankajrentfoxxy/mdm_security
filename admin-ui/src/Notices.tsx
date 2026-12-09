@@ -32,14 +32,14 @@ export function NoticeTemplates({ me, perms }: { me: Schemas['MeDto']; perms: Se
   });
 
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Group justify="space-between" mb="xs">
         <Title order={4}>Notice templates</Title>
         {perms.has('template_draft') && <Button size="xs" onClick={() => setDraft({ name: '', category: 'administrative', body: '', reason: '' })}>New draft</Button>}
       </Group>
       <Text size="sm" c="dimmed" mb="xs">Only published templates can be sent. Payment notices need an independent approver per send.</Text>
       {list.error && <ErrorBox error={list.error} />}
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead><Table.Tr><Table.Th>Name</Table.Th><Table.Th>Category</Table.Th><Table.Th>Text</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr></Table.Thead>
         <Table.Tbody>
           {list.data?.map((t) => (
@@ -113,11 +113,11 @@ export function CustomerFlags({ perms }: { perms: Set<string> }) {
   });
   const yn = (v: boolean) => <Badge color={v ? 'green' : 'gray'} variant="light">{v ? 'yes' : 'no'}</Badge>;
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Title order={4} mb="xs">Customer flags</Title>
       <Text size="sm" c="dimmed" mb="xs">The CRM does not hold these: they start as “no” and are set here from the signed customer agreement.</Text>
       {list.error && <ErrorBox error={list.error} />}
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr><Table.Th>Customer</Table.Th><Table.Th>CRM ID</Table.Th><Table.Th>Management disclosed</Table.Th><Table.Th>Notices</Table.Th><Table.Th>Lock</Table.Th><Table.Th>Changed</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>

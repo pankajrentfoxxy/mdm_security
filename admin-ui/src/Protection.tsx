@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Anchor, Badge, Button, Code, FileInput, Group, List, Modal, Paper, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, ThemeIcon, Title,
+  Alert, Anchor, Badge, Button, Code, FileInput, Group, List, Modal, Paper, Select, Stack, Table, Text, TextInput, Textarea, ThemeIcon, Title,
 } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { formatIst } from './time';
+import { IconCircleCheck, IconCircleX, IconHelpCircle } from '@tabler/icons-react';
+import { EmptyState, PageHeader, Section } from './ui';
+import { ALERT_TEXT, alertTitle } from './alertText';
 
 const label = (s: string) => s.replace(/_/g, ' ');
 const SEVERITY_COLOR: Record<string, string> = { critical: 'red', high: 'orange', medium: 'yellow', low: 'gray' };
@@ -51,94 +54,108 @@ export function Alerts({ perms, onOpenDevice }: { perms: Set<string>; onOpenDevi
   });
   const manage = perms.has('security_event_manage');
   return (
-    <Stack>
-      <Title order={3}>Alerts</Title>
-      <Text size="sm" c="dimmed">Raised by agents (signed) and by the backend. An alert is a prompt for a person; it never sends a command to a device.</Text>
-      <Group>
-        <Select label="Status" data={['open', 'acknowledged', 'resolved']} value={status} onChange={setStatus} clearable placeholder="Any" />
-        <Select label="Severity at least" data={['critical', 'high', 'medium', 'low']} value={severity} onChange={setSeverity} clearable placeholder="Any" />
-      </Group>
-      {alerts.error && <ErrorBox error={alerts.error} />}
-      <Table striped>
-        <Table.Thead>
-          <Table.Tr><Table.Th>When (IST)</Table.Th><Table.Th>Severity</Table.Th><Table.Th>Alert</Table.Th><Table.Th>Device</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {alerts.data?.items.map((a) => (
-            <Table.Tr key={a.id}>
-              <Table.Td>{formatIst(a.created_at)}</Table.Td>
-              <Table.Td><SeverityBadge severity={a.severity} /></Table.Td>
-              <Table.Td>
-                <Text size="sm">{label(a.type)}</Text>
-                <Text size="xs" c="dimmed">{a.source}{a.signature_valid === false && ' · signature invalid'}</Text>
-              </Table.Td>
-              <Table.Td>{a.device_id ? <Anchor component="button" size="sm" onClick={() => onOpenDevice(a.device_id!)}>{a.device_id.slice(0, 8)}…</Anchor> : '—'}</Table.Td>
-              <Table.Td>
-                <Text size="sm">{a.status}</Text>
-                {a.resolution_note && <Text size="xs" c="dimmed">{a.resolution_note}</Text>}
-              </Table.Td>
-              <Table.Td>
-                {manage && a.status !== 'resolved' && (
-                  <Group gap="xs">
-                    {a.status === 'open' && <Button size="xs" variant="default" onClick={() => setActing({ id: a.id, to: 'acknowledge' })}>Acknowledge</Button>}
-                    <Button size="xs" variant="default" onClick={() => setActing({ id: a.id, to: 'resolve' })}>Resolve</Button>
-                  </Group>
-                )}
-              </Table.Td>
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-      {alerts.data?.items.length === 0 && <Text c="dimmed">No alerts match.</Text>}
-      {acting && (
-        <NoteModal title={acting.to === 'resolve' ? 'Resolve alert' : 'Acknowledge alert'} required={acting.to === 'resolve'} pending={act.isPending}
-          error={act.error} onClose={() => setActing(null)} onSubmit={(note) => act.mutate({ ...acting, note })} />
-      )}
-    </Stack>
+    <>
+      <PageHeader title="Alerts" description="Warnings from devices and from the system. An alert asks a person to look; it never does anything to a device by itself." />
+      <Stack>
+        <Group>
+          <Select label="Status" data={[{ value: 'open', label: 'Open' }, { value: 'acknowledged', label: 'Being looked at' }, { value: 'resolved', label: 'Resolved' }]}
+            value={status} onChange={setStatus} clearable placeholder="Any" w={200} />
+          <Select label="Severity" data={[{ value: 'critical', label: 'Critical only' }, { value: 'high', label: 'High and above' }, { value: 'medium', label: 'Medium and above' }, { value: 'low', label: 'All' }]}
+            value={severity} onChange={setSeverity} clearable placeholder="Any" w={200} />
+        </Group>
+        {alerts.error && <ErrorBox error={alerts.error} />}
+        <Paper p={0} style={{ overflow: 'hidden' }}>
+          {alerts.data?.items.length === 0 ? (
+            <EmptyState icon={IconCircleCheck} title="No alerts match">Try a different status or severity.</EmptyState>
+          ) : (
+            <Table.ScrollContainer minWidth={860}>
+              <Table highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr><Table.Th w={100}>Severity</Table.Th><Table.Th>What happened</Table.Th><Table.Th>Device</Table.Th><Table.Th>When (IST)</Table.Th><Table.Th>Status</Table.Th><Table.Th /></Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {alerts.data?.items.map((a) => (
+                    <Table.Tr key={a.id}>
+                      <Table.Td><SeverityBadge severity={a.severity} /></Table.Td>
+                      <Table.Td maw={420}>
+                        <Text size="sm" fw={600}>{alertTitle(a.type)}</Text>
+                        {ALERT_TEXT[a.type] && <Text size="xs" c="dimmed">{ALERT_TEXT[a.type]!.next}</Text>}
+                        {a.signature_valid === false && <Text size="xs" c="red">Signature invalid</Text>}
+                      </Table.Td>
+                      <Table.Td>{a.device_id ? <Anchor component="button" size="sm" fw={600} style={{ whiteSpace: 'nowrap' }} onClick={() => onOpenDevice(a.device_id!)}>{a.device_asset_id ?? a.device_id.slice(0, 8)}</Anchor> : <Text size="sm" c="dimmed">Platform</Text>}</Table.Td>
+                      <Table.Td style={{ whiteSpace: 'nowrap' }}><Text size="sm">{formatIst(a.created_at)}</Text></Table.Td>
+                      <Table.Td>
+                        <Badge style={{ overflow: 'visible' }} styles={{ label: { overflow: 'visible' } }} color={a.status === 'open' ? 'orange' : a.status === 'acknowledged' ? 'blue' : 'green'}>{a.status === 'acknowledged' ? 'being looked at' : a.status}</Badge>
+                        {a.resolution_note && <Text size="xs" c="dimmed" lineClamp={2}>{a.resolution_note}</Text>}
+                      </Table.Td>
+                      <Table.Td>
+                        {manage && a.status !== 'resolved' && (
+                          <Group gap="xs" wrap="nowrap">
+                            {a.status === 'open' && <Button size="xs" variant="default" onClick={() => setActing({ id: a.id, to: 'acknowledge' })}>I'm on it</Button>}
+                            <Button size="xs" variant="light" onClick={() => setActing({ id: a.id, to: 'resolve' })}>Resolve</Button>
+                          </Group>
+                        )}
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+          )}
+        </Paper>
+        {acting && (
+          <NoteModal title={acting.to === 'resolve' ? 'Resolve alert' : 'Mark as being looked at'} required={acting.to === 'resolve'} pending={act.isPending}
+            error={act.error} onClose={() => setActing(null)} onSubmit={(note) => act.mutate({ ...acting, note })} />
+        )}
+      </Stack>
+    </>
   );
 }
 
 type Posture = { defender_realtime?: string; firewall?: string; local_admin_signed_in?: boolean | null; safe_mode?: boolean; last_update_installed_at?: string | null };
 type Inventory = { secure_boot?: string; tpm?: { present?: boolean }; bitlocker_volumes?: { mount_point: string; protection: string }[] };
 
-function Check({ ok, text }: { ok: boolean | null; text: string }) {
-  const [color, mark] = ok === null ? ['gray', '?'] : ok ? ['green', '✓'] : ['red', '✕'];
+function Check({ ok, text, why }: { ok: boolean | null; text: string; why?: string }) {
+  const [color, Icon, word] = ok === null ? ['gray', IconHelpCircle, 'Unknown'] : ok ? ['green', IconCircleCheck, 'OK'] : ['red', IconCircleX, 'Problem'];
   return (
-    <List.Item icon={<ThemeIcon color={color} size={20} radius="xl" aria-label={ok === null ? 'unknown' : ok ? 'ok' : 'problem'}>{mark}</ThemeIcon>}>
-      <Text size="sm">{text}</Text>
+    <List.Item icon={<ThemeIcon color={color} variant="light" size={26} radius="xl" aria-label={word}><Icon size={17} /></ThemeIcon>}>
+      <Text size="sm" fw={500}>{text}</Text>
+      {why && <Text size="xs" c="dimmed">{why}</Text>}
     </List.Item>
   );
 }
 
-/** Device page: protection checklist, hardware baseline vs reported parts, lifecycle and update ring. */
-export function DeviceProtection({ device, perms }: { device: Schemas['DeviceDetailDto']; perms: Set<string> }) {
+/** Protection checklist (read-only): what the agent reports. Devisafe never turns these off. */
+export function ProtectionChecklist({ device }: { device: Schemas['DeviceDetailDto'] }) {
   const id = device.id;
   const comps = useQuery({ queryKey: ['device', id, 'components'], queryFn: async () => (await api.GET('/v1/devices/{id}/components', { params: { path: { id } } })).data! });
   const inv = (device.latest_inventory ?? null) as Inventory | null;
   const posture = (comps.data?.posture ?? null) as Posture | null;
   const vols = inv?.bitlocker_volumes ?? [];
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }}>
-      <Paper withBorder p="md">
-        <Title order={5} mb="xs">Protection checklist (read-only)</Title>
-        <Text size="xs" c="dimmed" mb="xs">Reported by the agent. Devisafe Everywhere never turns these off; a regression raises an alert.</Text>
-        <List spacing={6}>
-          <Check ok={vols.length ? vols.every((v) => v.protection === 'on') : null} text={`BitLocker: ${vols.map((v) => `${v.mount_point} ${v.protection}`).join(', ') || 'unknown'}`} />
-          <Check ok={inv?.secure_boot ? inv.secure_boot === 'enabled' : null} text={`Secure Boot: ${inv?.secure_boot ?? 'unknown'}`} />
-          <Check ok={inv?.tpm ? !!inv.tpm.present : null} text={`TPM: ${inv?.tpm ? (inv.tpm.present ? 'present' : 'not present') : 'unknown'}`} />
-          <Check ok={posture?.defender_realtime ? posture.defender_realtime === 'on' : null} text={`Defender real-time protection: ${posture?.defender_realtime ?? 'unknown'}`} />
-          <Check ok={posture?.firewall ? posture.firewall === 'on' : null} text={`Firewall (all profiles): ${posture?.firewall ?? 'unknown'}`} />
-          <Check ok={posture?.local_admin_signed_in == null ? null : !posture.local_admin_signed_in} text={`Signed-in user is a local admin: ${posture?.local_admin_signed_in == null ? 'unknown' : posture.local_admin_signed_in ? 'yes' : 'no'}`} />
-          <Check ok={posture ? !posture.safe_mode : null} text={`Safe Mode: ${posture ? (posture.safe_mode ? 'yes' : 'no') : 'unknown'}`} />
-        </List>
-        {posture?.last_update_installed_at && <Text size="xs" c="dimmed" mt="xs">Last Windows update installed {formatIst(posture.last_update_installed_at)}</Text>}
-      </Paper>
-      <Components id={id} data={comps.data} error={comps.error} canAccept={perms.has('lifecycle_manage')} />
-      <Lifecycle device={device} perms={perms} />
-      {perms.has('lifecycle_manage') && <UpdateSettings id={id} />}
-    </SimpleGrid>
+    <Section title="Protection checklist" description="Reported by the device. Devisafe Everywhere never turns these off; if one gets worse, an alert is raised.">
+      <List spacing="sm">
+        <Check ok={vols.length ? vols.every((v) => v.protection === 'on') : null} text={`Disk encryption (BitLocker): ${vols.map((v) => `${v.mount_point} ${v.protection}`).join(', ') || 'unknown'}`} why="Keeps data safe if the laptop is lost or stolen." />
+        <Check ok={inv?.secure_boot ? inv.secure_boot === 'enabled' : null} text={`Secure Boot: ${inv?.secure_boot ?? 'unknown'}`} why="Stops tampered start-up software." />
+        <Check ok={inv?.tpm ? !!inv.tpm.present : null} text={`Security chip (TPM): ${inv?.tpm ? (inv.tpm.present ? 'present' : 'not present') : 'unknown'}`} why="Protects the device's identity key." />
+        <Check ok={posture?.defender_realtime ? posture.defender_realtime === 'on' : null} text={`Antivirus (Defender real-time): ${posture?.defender_realtime ?? 'unknown'}`} />
+        <Check ok={posture?.firewall ? posture.firewall === 'on' : null} text={`Firewall (all profiles): ${posture?.firewall ?? 'unknown'}`} />
+        <Check ok={posture?.local_admin_signed_in == null ? null : !posture.local_admin_signed_in} text={`Signed-in user is an administrator: ${posture?.local_admin_signed_in == null ? 'unknown' : posture.local_admin_signed_in ? 'yes' : 'no'}`} why="Administrators can remove software and change security settings." />
+        <Check ok={posture ? !posture.safe_mode : null} text={`Running in Safe Mode: ${posture ? (posture.safe_mode ? 'yes' : 'no') : 'unknown'}`} />
+      </List>
+      {posture?.last_update_installed_at && <Text size="xs" c="dimmed" mt="sm">Last Windows update installed {formatIst(posture.last_update_installed_at)}</Text>}
+    </Section>
   );
 }
+
+/** Hardware parts reported now versus the baseline taken at handover. */
+export function HardwareBaseline({ device, perms }: { device: Schemas['DeviceDetailDto']; perms: Set<string> }) {
+  const id = device.id;
+  const comps = useQuery({ queryKey: ['device', id, 'components'], queryFn: async () => (await api.GET('/v1/devices/{id}/components', { params: { path: { id } } })).data! });
+  return <Components id={id} data={comps.data} error={comps.error} canAccept={perms.has('lifecycle_manage')} />;
+}
+
+export { Lifecycle, UpdateSettings };
 
 function Components({ id, data, error, canAccept }: { id: string; data?: Schemas['DeviceComponentsDto']; error: unknown; canAccept: boolean }) {
   const qc = useQueryClient();
@@ -148,7 +165,7 @@ function Components({ id, data, error, canAccept }: { id: string; data?: Schemas
     onSuccess: () => { setAccepting(false); void qc.invalidateQueries({ queryKey: ['device', id] }); },
   });
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Group justify="space-between" mb="xs">
         <Title order={5}>Hardware baseline</Title>
         {canAccept && (data?.changes.length ?? 0) > 0 && <Button size="xs" variant="default" onClick={() => setAccepting(true)}>Accept current parts</Button>}
@@ -217,7 +234,7 @@ function Lifecycle({ device, perms }: { device: Schemas['DeviceDetailDto']; perm
   const r = record.data;
   const manage = perms.has('lifecycle_manage');
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Title order={5} mb="xs">Lifecycle</Title>
       <Text size="sm" mb="xs">State: <b>{label(s)}</b></Text>
       <Group gap="xs">
@@ -272,7 +289,7 @@ function UpdateSettings({ id }: { id: string }) {
     mutationFn: async () => (await api.PUT('/v1/devices/{id}/update-settings', { params: { path: { id } }, body: { ring: ring!, pinned_version: pin.trim() || null } })).data!,
   });
   return (
-    <Paper withBorder p="md">
+    <Paper p="lg">
       <Title order={5} mb="xs">Agent updates</Title>
       <Text size="xs" c="dimmed" mb="xs">Canary devices get new agent builds first, then pilot, then broad. A pinned version is installed and kept.</Text>
       <Group align="flex-end">
@@ -318,7 +335,7 @@ export function AgentReleases() {
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={3}>Agent releases</Title>
+        <PageHeader title="Agent releases" description="New versions of the device agent, rolled out in rings (canary, pilot, everyone). A release pauses itself if installs fail." />
         <Group>
           <Button variant="default" onClick={() => setUpload({ file: null, version: '', notes: '' })}>Upload MSI</Button>
           <Button color="red" variant="light" onClick={() => setActing({ id: null, action: 'halt' })}>Halt all updates</Button>
@@ -326,7 +343,7 @@ export function AgentReleases() {
       </Group>
       <Text size="sm" c="dimmed">Each manifest is signed by the platform update key; agents verify it and the package hash, health-check for 10 minutes and roll back on their own. Three failure reports pause a release.</Text>
       {releases.error && <ErrorBox error={releases.error} />}
-      <Table striped>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr><Table.Th>Version</Table.Th><Table.Th>Ring</Table.Th><Table.Th>Status</Table.Th><Table.Th>Failures</Table.Th><Table.Th>Uploaded (IST)</Table.Th><Table.Th>SHA-256</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>

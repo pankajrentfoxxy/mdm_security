@@ -19,6 +19,25 @@
   --ds-fail: #b42318;  --ds-fail-bg: #fdecea;
   --ds-radius: 12px;
   --ds-radius-lg: 16px;
-  --ds-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --ds-font: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   --ds-font-mono: "JetBrains Mono", Consolas, monospace; /* unlock codes, ids */
 }
+
+/* ---- App surfaces (Phase U). Mantine owns component colours; these cover the shell and custom pieces. ---- */
+:root {
+  --ds-app-bg: #f4f7f8;
+  --ds-nav-bg: #ffffff;
+  --ds-card-shadow: 0 1px 2px rgba(11, 42, 48, 0.06), 0 1px 3px rgba(11, 42, 48, 0.04);
+}
+[data-mantine-color-scheme='dark'] {
+  --ds-app-bg: #0d1517;
+  --ds-nav-bg: #121c1f;
+  --ds-muted: #9fb1b6;
+  --ds-border: #22343a;
+  --ds-card-shadow: none;
+}
+body { background: var(--ds-app-bg); }
+.ds-nav-section { letter-spacing: 0.06em; }
+.ds-row-link { cursor: pointer; }
+.ds-row-link:focus-visible { outline: 2px solid var(--mantine-color-ds-6); outline-offset: -2px; }
+.ds-mono { font-family: var(--ds-font-mono); }

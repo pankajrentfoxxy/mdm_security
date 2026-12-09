@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Anchor, Badge, Button, Group, Modal, Paper, Select, Stack, Table, Text, TextInput, Textarea, Timeline, Title } from '@mantine/core';
 import { api } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { PageHeader } from './ui';
 import { label, StateBadge } from './Commands';
 import { formatIst } from './time';
 
@@ -25,12 +26,12 @@ export function RecoveryCases({ perms, onOpenDevice }: { perms: Set<string>; onO
   return (
     <Stack>
       <Group justify="space-between">
-        <Title order={3}>Recovery Cases</Title>
+        <PageHeader title="Recovery cases" description="Devices that need to come back: overdue, not returned, lost or stolen. A case is a record for people to work on; it never acts on the device by itself." />
         {perms.has('recovery_write') && <Button onClick={() => setCreating(true)}>Open a case</Button>}
       </Group>
       <Select label="Status" w={220} clearable data={['open', 'under_review', 'closed'].map((s) => ({ value: s, label: label(s) }))} value={status} onChange={setStatus} />
       {cases.error && <ErrorBox error={cases.error} />}
-      <Table striped highlightOnHover>
+      <Table highlightOnHover>
         <Table.Thead>
           <Table.Tr><Table.Th>Opened (IST)</Table.Th><Table.Th>Device</Table.Th><Table.Th>Contract</Table.Th><Table.Th>CRM case ref</Table.Th><Table.Th>Status</Table.Th><Table.Th>Disposition</Table.Th></Table.Tr>
         </Table.Thead>
@@ -48,7 +49,7 @@ export function RecoveryCases({ perms, onOpenDevice }: { perms: Set<string>; onO
         </Table.Tbody>
       </Table>
 
-      <Paper withBorder p="md">
+      <Paper p="lg">
         <Title order={5} mb="xs">Overdue references from the CRM</Title>
         <Text size="sm" c="dimmed" mb="xs">For context only. RDC takes no action on these: no command, notice or lock is created from them.</Text>
         {overdue.error && <ErrorBox error={overdue.error} />}
@@ -135,7 +136,7 @@ function CaseDetail({ id, perms, onBack, onOpenDevice }: { id: string; perms: Se
       </Group>
       <Text size="sm">Contract {d.erp_contract_id ?? '—'} · CRM case ref {d.erp_case_ref ?? '—'} · opened {formatIst(d.created_at)}
         {d.disposition && ` · disposition: ${d.disposition}`}</Text>
-      <Paper withBorder p="md">
+      <Paper p="lg">
         <Title order={5} mb="sm">Notes (append-only)</Title>
         <Timeline bulletSize={12}>
           {d.notes?.map((n) => (
@@ -152,7 +153,7 @@ function CaseDetail({ id, perms, onBack, onOpenDevice }: { id: string; perms: Se
         )}
         {addNote.error && <ErrorBox error={addNote.error} />}
       </Paper>
-      <Paper withBorder p="md">
+      <Paper p="lg">
         <Title order={5} mb="xs">Linked commands and notices</Title>
         <Text size="sm" c="dimmed" mb="xs">Requested separately in the Command Center. {notices.length} notice(s) sent to this device.</Text>
         <Table>

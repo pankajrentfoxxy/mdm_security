@@ -58,6 +58,30 @@ public sealed class TenancyTests(RdcFixture fixture) : PipelineTestBase(fixture)
     /// tenant B: the answer is always 404 (never 2xx, 409 or 422, which would reveal or touch B's data).
     /// </summary>
     [Fact]
+    public async Task A_business_tenant_is_created_with_its_customer_type_and_unknown_types_are_refused()
+    {
+        var (op, _) = await F.BuiltInClientAsync(Platform, Role.PlatformOwner);
+        var bad = await op.PostAsJsonAsync("/v1/platform/tenants", new CreateTenantRequest("t-" + Guid.NewGuid().ToString("N")[..10],
+            "Acme Pvt Ltd", "Acme", null, null, "track", 50, null, "integration test onboarding", "reseller"), Json);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+        var created = await Ok<TenantDto>(await op.PostAsJsonAsync("/v1/platform/tenants", new CreateTenantRequest("t-" + Guid.NewGuid().ToString("N")[..10],
+            "Acme Pvt Ltd", "Acme", null, null, "track", 50, null, "integration test onboarding", "business"), Json));
+        Assert.Equal("business", created.CustomerType);
+        var (admin, _) = await F.BuiltInClientAsync(created.Id, Role.TenantAdmin);
+        Assert.Equal("business", (await Ok<MeDto>(await admin.GetAsync("/v1/me"))).Tenant!.CustomerType);
+        Assert.Equal("vendor", (await Ok<TenantDto>(await (await F.BuiltInClientAsync(await F.CreateTenantAsync(), Role.TenantAdmin)).Client
+            .GetAsync("/v1/tenant"))).CustomerType); // default
+    }
+
+    [Fact]
+    public async Task Seeded_tenants_have_a_real_offline_alert_threshold()
+    {
+        // Regression: M2 added the column with default 0, so a seeded tenant alerted "offline too long" on every sweep.
+        var (admin, _) = await F.BuiltInClientAsync(Rdc.Platform.Db.TenantContext.RentFoxxyTenantId, Role.TenantAdmin);
+        Assert.InRange((await Ok<TenantDto>(await admin.GetAsync("/v1/tenant"))).OfflineAlertDays, 1, 90);
+    }
+
+    [Fact]
     public async Task Every_endpoint_answers_404_for_another_tenants_ids()
     {
         var b = await OtherTenantWithDataAsync();

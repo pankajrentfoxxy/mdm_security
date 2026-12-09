@@ -181,7 +181,7 @@ internal static class SecurityEndpoints
         Snake.ToSnake(e.Severity.ToString()), Snake.ToSnake(e.Source.ToString()), JsonNode.Parse(e.Details), e.SignatureValid,
         Snake.ToSnake(e.Status.ToString()), e.CreatedAt, e.AcknowledgedBy, e.AcknowledgedAt, e.ResolvedBy, e.ResolvedAt, e.ResolutionNote);
 
-    private static async Task<IResult> List(RdcDbContext db, CancellationToken ct,
+    private static async Task<IResult> List(RdcDbContext db, IDeviceRegistry devices, CancellationToken ct,
         [FromQuery(Name = "device_id")] Guid? deviceId = null,
         [FromQuery(Name = "type")] string? type = null,
         [FromQuery(Name = "status")] string? status = null,
@@ -210,7 +210,9 @@ internal static class SecurityEndpoints
         }
         if (cursor is not null) q = q.Where(e => e.Id < cursor); // UUIDv7: newest first
         var rows = await q.OrderByDescending(e => e.Id).Take(limit + 1).ToListAsync(ct);
-        var items = rows.Take(limit).Select(ToDto).ToList();
+        var page = rows.Take(limit).ToList();
+        var names = await devices.AssetIdsAsync(page.Where(e => e.DeviceId is not null).Select(e => e.DeviceId!.Value).Distinct().ToList(), ct);
+        var items = page.Select(e => ToDto(e) with { DeviceAssetId = e.DeviceId is { } d ? names.GetValueOrDefault(d) : null }).ToList();
         return TypedResults.Ok(new Page<SecurityEventDto>(items, rows.Count > limit ? items[^1].Id.ToString() : null));
     }
 }

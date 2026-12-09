@@ -153,7 +153,7 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
     /// Shows the server-approved text in the branded RentFoxxy window. Succeeds once the window is on screen (shown_at);
     /// the user closing it is reported later through <see cref="Dismissed"/>.
     /// </summary>
-    public async Task<ExecutionResult> ShowNoticeAsync(Guid commandId, string text, string supportContact, CancellationToken ct)
+    public async Task<ExecutionResult> ShowNoticeAsync(Guid commandId, string text, string supportContact, string? vendorName, CancellationToken ct)
     {
         await _uiGate.WaitAsync(ct);
         try
@@ -161,7 +161,7 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
             _shownNotices[commandId] = 0;
             var (answer, error) = await AskAsync(commandId, new JsonObject
             {
-                ["op"] = "notice", ["command_id"] = commandId.ToString(), ["text"] = text, ["support_contact"] = supportContact,
+                ["op"] = "notice", ["command_id"] = commandId.ToString(), ["text"] = text, ["support_contact"] = supportContact, ["vendor_name"] = vendorName,
             }, TimeSpan.FromSeconds(30), ct);
             if (error is not null || answer!["result_code"]?.GetValue<string>() != "ok")
             {

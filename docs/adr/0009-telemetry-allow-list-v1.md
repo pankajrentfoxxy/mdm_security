@@ -1,6 +1,6 @@
 # ADR-0009: Telemetry allow-list v1
 
-Status: accepted for build; **privacy review sign-off required before pilot** (owner: RentFoxxy privacy/legal)
+Status: accepted for build (extended by ADR-0018, inventory v2); **privacy review sign-off required before pilot** (owner: RentFoxxy privacy/legal)
 
 ## Decision
 The only telemetry RDC accepts is defined by two JSON Schemas (draft 2020-12, `additionalProperties: false` everywhere):

@@ -1,6 +1,6 @@
 # ADR-0007: Agent process model — LocalSystem service in Phase 1
 
-Status: accepted (Phase 1). Revisit in Phase 4 hardening.
+Status: accepted (Phase 1). Revisit in Phase 4 hardening. **M2: split deferred again, see ADR-0020.**
 
 ## Context
 The agent must create TPM/machine-store keys, write the LocalMachine certificate store, read the TPM and BitLocker WMI classes

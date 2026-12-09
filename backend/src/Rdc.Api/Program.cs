@@ -47,6 +47,12 @@ if (args.Contains("--create-owner"))
     Console.WriteLine("Open <admin-ui>/setup?token=<token> to choose a password and add the authenticator app.");
     return;
 }
+if (args.Contains("--verify-audit"))
+{
+    // --verify-audit: recompute every tenant's audit hash chain (backup/restore drill). Exit 1 on any broken chain.
+    Environment.ExitCode = await Rdc.Modules.Audit.AuditCli.VerifyAllAsync(app.Services, Console.Out) ? 0 : 1;
+    return;
+}
 RdcHost.ConfigurePipeline(app);
 await app.RunAsync();
 

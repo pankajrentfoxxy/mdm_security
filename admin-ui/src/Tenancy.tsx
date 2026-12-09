@@ -381,12 +381,12 @@ export function OrganisationSettings() {
   const qc = useQueryClient();
   const tenant = useQuery({ queryKey: ['tenant'], queryFn: async () => (await api.GET('/v1/tenant')).data! });
   const idps = useQuery({ queryKey: ['idps'], queryFn: async () => (await api.GET('/v1/tenant/identity-providers')).data! });
-  const [edit, setEdit] = useState<{ display_name: string; support_contact: string; reason: string } | null>(null);
+  const [edit, setEdit] = useState<{ display_name: string; support_contact: string; offline_alert_days: number; reason: string } | null>(null);
   const [idp, setIdp] = useState<{ issuer: string; audience: string; display_name: string; reason: string } | null>(null);
   const [invite, setInvite] = useState<{ email: string; display_name: string; reason: string } | null>(null);
   const [invited, setInvited] = useState<Schemas['CreatedUserDto'] | null>(null);
   const save = useMutation({
-    mutationFn: async () => (await api.PUT('/v1/tenant', { body: { display_name: edit!.display_name, support_contact: edit!.support_contact || null, reason: edit!.reason } })).data,
+    mutationFn: async () => (await api.PUT('/v1/tenant', { body: { display_name: edit!.display_name, support_contact: edit!.support_contact || null, offline_alert_days: edit!.offline_alert_days, reason: edit!.reason } })).data,
     onSuccess: () => { setEdit(null); void qc.invalidateQueries({ queryKey: ['tenant'] }); void qc.invalidateQueries({ queryKey: ['me'] }); },
   });
   const addIdp = useMutation({
@@ -414,8 +414,9 @@ export function OrganisationSettings() {
               <Text size="sm">{t.legal_name}{t.gstin && ` · GSTIN ${t.gstin}`}</Text>
               <Text size="sm">Sign-in name: <Code>{t.slug}</Code> · Plan: {t.plan} · Device quota: {t.device_quota}</Text>
               <Text size="sm">Support contact shown to your customers: {t.support_contact ?? <Text span c="orange.8">not set</Text>}</Text>
+              <Text size="sm">Alert when a device has been offline for {t.offline_alert_days} days</Text>
             </Stack>
-            <Button variant="default" onClick={() => setEdit({ display_name: t.display_name, support_contact: t.support_contact ?? '', reason: '' })}>Edit</Button>
+            <Button variant="default" onClick={() => setEdit({ display_name: t.display_name, support_contact: t.support_contact ?? '', offline_alert_days: t.offline_alert_days, reason: '' })}>Edit</Button>
           </Group>
         </Paper>
       )}
@@ -452,6 +453,8 @@ export function OrganisationSettings() {
           <Stack>
             <TextInput label="Display name" value={edit.display_name} onChange={(e) => setEdit({ ...edit, display_name: e.currentTarget.value })} />
             <TextInput label="Support contact" description="Shown on notices and the restricted sign-in screen." value={edit.support_contact} onChange={(e) => setEdit({ ...edit, support_contact: e.currentTarget.value })} />
+            <NumberInput label="Offline alert after (days)" description="An alert is raised once per offline period. 1–90." min={1} max={90}
+              value={edit.offline_alert_days} onChange={(v) => setEdit({ ...edit, offline_alert_days: Number(v) || 1 })} />
             <Reason value={edit.reason} onChange={(v) => setEdit({ ...edit, reason: v })} />
             {save.error && <StepUpHint error={save.error} />}
             <Button onClick={() => save.mutate()} disabled={!ok(edit.reason) || !edit.display_name.trim()} loading={save.isPending}>Save</Button>

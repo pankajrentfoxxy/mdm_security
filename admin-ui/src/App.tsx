@@ -9,11 +9,12 @@ import { FleetOverview, PolicyManager } from './Fleet';
 import { accessToken, logout } from './auth';
 import { formatIst } from './time';
 import { RecoveryCases } from './Recovery';
+import { AgentReleases, Alerts } from './Protection';
 import { ErpSync } from './Erp';
 import { AuditExport, UserActions, BreakGlassPanel } from './Admin';
 import { OperatorConsole, OrganisationSettings, roleLabel, Setup, SignIn, SupportAccess, SupportBanner, TenantSwitcher } from './Tenancy';
 
-type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users' | 'tenants' | 'support' | 'org';
+type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'alerts' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users' | 'tenants' | 'releases' | 'support' | 'org';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -53,6 +54,7 @@ export function App() {
         {perms.has('fleet_read') && <NavLink label="Fleet Overview" active={page === 'fleet'} onClick={() => setPage('fleet')} />}
         {perms.has('device_read') && <NavLink label="Devices" active={page === 'devices'} onClick={() => { setPage('devices'); setDeviceId(null); }} />}
         {perms.has('command_read') && <NavLink label="Command Center" active={page === 'commands'} onClick={() => { setPage('commands'); setCommandId(null); }} />}
+        {perms.has('security_event_read') && <NavLink label="Alerts" active={page === 'alerts'} onClick={() => setPage('alerts')} />}
         {perms.has('policy_read') && <NavLink label="Policy Manager" active={page === 'policies'} onClick={() => setPage('policies')} />}
         {perms.has('qc_sign_off') && <NavLink label="Enrollment and QC" active={page === 'qc'} onClick={() => setPage('qc')} />}
         {perms.has('recovery_read') && <NavLink label="Recovery Cases" active={page === 'recovery'} onClick={() => setPage('recovery')} />}
@@ -62,6 +64,7 @@ export function App() {
         {perms.has('support_grant_approve') && <NavLink label="Support access" active={page === 'support'} onClick={() => setPage('support')} />}
         {perms.has('system_config') && <NavLink label="Organisation" active={page === 'org'} onClick={() => setPage('org')} />}
         {perms.has('platform_tenants_read') && <NavLink label="Tenants" active={page === 'tenants'} onClick={() => setPage('tenants')} />}
+        {perms.has('platform_releases_manage') && <NavLink label="Agent releases" active={page === 'releases'} onClick={() => setPage('releases')} />}
       </AppShell.Navbar>
       <AppShell.Main>
         {me.isLoading && <Loader />}
@@ -73,6 +76,8 @@ export function App() {
         {me.data && page === 'org' && <OrganisationSettings />}
         {me.data && page === 'devices' && !deviceId && <DeviceList canRegister={perms.has('device_register')} onOpen={setDeviceId} />}
         {me.data && page === 'fleet' && <FleetOverview />}
+        {me.data && page === 'alerts' && <Alerts perms={perms} onOpenDevice={(id) => { setDeviceId(id); setPage('devices'); }} />}
+        {me.data && page === 'releases' && <AgentReleases />}
         {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} perms={perms} onBack={() => setDeviceId(null)} />}
         {me.data && page === 'commands' && !commandId && <CommandCenter onOpen={setCommandId} />}
         {me.data && page === 'commands' && commandId && <CommandDetail id={commandId} me={me.data} perms={perms} onBack={() => setCommandId(null)} />}

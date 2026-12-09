@@ -113,3 +113,18 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | M1-5 | Support grants are read-only (role Support) and last 4 h. There is no write-capable support mode. | Low: a new role if a write mode is ever needed. |
 | M1-6 | The organisation slug is entered at sign-in rather than discovered from the email, so the same email can exist in two vendors without an enumeration oracle. | Low: UX. |
 | M1-7 | The same BIOS serial in two tenants is flagged to the operator for review only and is never blocked: devices are resold between vendors. | Low. |
+
+## Assumptions introduced in Phase M2
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| M2-1 | A component baseline is taken from the first inventory that lists parts. A person accepts a new one with a reason; the system never accepts one on its own. | Low. |
+| M2-2 | A battery is "failing" when its full charge is under 50 % of design capacity. | Low: one constant (`InventoryAnalysis.WornBatteryRatio`). |
+| M2-3 | Default offline alert after 3 days, settable per tenant (1–90). | Low: tenant setting. |
+| M2-4 | Mass action = 10 or more sensitive or destructive command requests by one person within an hour. It alerts, it does not block. | Low: one constant. |
+| M2-5 | Rate-limit defaults: 600 admin writes and 120 command requests per tenant per minute, 60 requests per device per minute, 120 public requests per IP per minute. | Low: config. |
+| M2-6 | A release pauses itself after 3 devices report a failed or rolled-back install. The health window after an install is 10 minutes. | Low: constants. |
+| M2-7 | New devices are in the `broad` update ring. Canary and pilot devices are chosen by hand. | Low. |
+| M2-8 | Sanitisation methods: NIST 800-88 clear and purge, cryptographic erase, physical destruction, DeviceSure certified wipe. The evidence is a reference (e.g. a wipe report id), not a file. | Medium: M6 links DeviceSure wipe reports. |
+| M2-9 | The watchdog runs every 5 minutes as SYSTEM and re-enables a disabled agent service. This is acceptable because the device is vendor-owned and the agent is disclosed. | Medium: product/legal decision. |
+| M2-10 | NIC ids are HMAC-SHA256 of the MAC keyed with the device id; the MAC is never sent. | Low. |

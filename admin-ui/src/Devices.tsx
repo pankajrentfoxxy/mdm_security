@@ -7,6 +7,7 @@ import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { HeartbeatTimeline } from './HeartbeatTimeline';
 import { RequestCommand } from './Commands';
+import { DeviceProtection } from './Protection';
 import { formatIst } from './time';
 
 // Neutral wording only: presence describes missed heartbeats, never theft or intent.
@@ -146,6 +147,8 @@ export function DeviceDetail({ id, perms, onBack }: { id: string; perms: Set<str
       {hb && !hb.os_supported && (
         <Alert color="yellow" title="Unsupported OS build">{hb.os_edition} {hb.os_build} is below the supported minimum. The device is not blocked.</Alert>
       )}
+
+      <DeviceProtection device={d} perms={perms} />
 
       <Paper withBorder p="md">
         <Title order={5} mb="xs">Heartbeats, last 48 hours</Title>

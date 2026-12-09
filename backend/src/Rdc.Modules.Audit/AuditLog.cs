@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Rdc.Contracts;
 using Rdc.Platform;
 using Rdc.Platform.Db;
@@ -64,5 +65,24 @@ internal sealed class AuditChainVerifier(RdcDbContext db, TimeProvider clock)
             count++;
         }
         return new(true, count, lastSeq, count == 0 ? null : expectedPrev, null, null, clock.GetUtcNow());
+    }
+}
+
+/// <summary>RdcApi --verify-audit: recompute every tenant's hash chain (restore drills, incident checks). Exit code 0 only if all verify.</summary>
+public static class AuditCli
+{
+    public static async Task<bool> VerifyAllAsync(IServiceProvider services, TextWriter output, CancellationToken ct = default)
+    {
+        var ok = true;
+        await TenantScopes.ForEachTenantAsync(services.GetRequiredService<IServiceScopeFactory>(), async (sp, c) =>
+        {
+            var s = await sp.GetRequiredService<AuditChainVerifier>().VerifyAsync(c);
+            var tenant = sp.GetRequiredService<TenantContext>().Required;
+            ok &= s.Verified;
+            await output.WriteLineAsync(s.Verified
+                ? $"{tenant}  verified  {s.EventCount} events, last seq {s.LastSeq}"
+                : $"{tenant}  BROKEN    first broken seq {s.FirstBrokenSeq}: {s.Problem}");
+        }, ct);
+        return ok;
     }
 }

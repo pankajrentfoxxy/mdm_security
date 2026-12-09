@@ -93,6 +93,7 @@ public static class RdcHost
         s.ConfigureHttpJsonOptions(o =>
         {
             o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+            o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict; // numbers are numbers (also keeps OpenAPI types exact)
             o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
         });
         s.AddProblemDetails(o => o.CustomizeProblemDetails = c =>

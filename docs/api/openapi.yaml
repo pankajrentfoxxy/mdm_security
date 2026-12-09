@@ -184,6 +184,26 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/heartbeat/backlog:
+    post:
+      tags:
+        - Agent
+      summary: Flush of heartbeats queued while offline (max 24 h). Never changes presence.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonArray'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/agents/inventory:
     post:
       tags:
@@ -232,10 +252,7 @@ paths:
         - name: limit
           in: query
           schema:
-            pattern: '^-?(?:0|[1-9]\d*)$'
-            type:
-              - integer
-              - string
+            type: integer
             format: int32
             default: 50
       responses:
@@ -264,10 +281,7 @@ paths:
         - name: limit
           in: query
           schema:
-            pattern: '^-?(?:0|[1-9]\d*)$'
-            type:
-              - integer
-              - string
+            type: integer
             format: int32
             default: 50
       responses:
@@ -363,10 +377,7 @@ paths:
         - name: limit
           in: query
           schema:
-            pattern: '^-?(?:0|[1-9]\d*)$'
-            type:
-              - integer
-              - string
+            type: integer
             format: int32
             default: 50
       responses:
@@ -442,10 +453,7 @@ paths:
         - name: limit
           in: query
           schema:
-            pattern: '^-?(?:0|[1-9]\d*)$'
-            type:
-              - integer
-              - string
+            type: integer
             format: int32
             default: 50
       responses:
@@ -529,10 +537,7 @@ paths:
         - name: hours
           in: query
           schema:
-            pattern: '^-?(?:0|[1-9]\d*)$'
-            type:
-              - integer
-              - string
+            type: integer
             format: int32
             default: 24
       responses:
@@ -601,10 +606,7 @@ components:
           type: string
           format: uuid
         seq:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int64
         occurred_at:
           type: string
@@ -660,28 +662,21 @@ components:
         verified:
           type: boolean
         event_count:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int64
         last_seq:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int64
         last_hash:
           type:
             - 'null'
             - string
         first_broken_seq:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int64
         problem:
           type:
@@ -762,10 +757,7 @@ components:
             - string
           format: date-time
         open_alerts:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
         qc:
           $ref: '#/components/schemas/QcStatusDto'
@@ -971,16 +963,10 @@ components:
           type: string
           format: date-time
         received:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
         expected:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
     HeartbeatConfigDto:
       required:
@@ -989,16 +975,10 @@ components:
       type: object
       properties:
         interval_seconds:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
         jitter_percent:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
     HeartbeatResponse:
       required:
@@ -1009,26 +989,20 @@ components:
       type: object
       properties:
         next_interval_seconds:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
         jitter_percent:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int32
         pending_commands:
           type: boolean
         policy_version:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int32
+    JsonArray:
+      type: array
     JsonNode: { }
     JsonObject:
       type: object
@@ -1057,30 +1031,23 @@ components:
         os_build:
           type: string
         uptime_s:
-          pattern: '^-?(?:0|[1-9]\d*)$'
-          type:
-            - integer
-            - string
+          type: integer
           format: int64
         power:
           type: string
         battery_percent:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int32
         network:
           type: string
         service_health:
           type: string
         policy_version_applied:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int32
         os_supported:
           type: boolean
@@ -1180,11 +1147,9 @@ components:
             - 'null'
             - string
         status:
-          pattern: '^-?(?:0|[1-9]\d*)$'
           type:
             - 'null'
             - integer
-            - string
           format: int32
         detail:
           type:

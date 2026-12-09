@@ -68,18 +68,21 @@ internal static class TelemetryEndpoints
         app.MapPost("/v1/agents/heartbeat", PostHeartbeat).Accepts<JsonObject>("application/json")
             .Produces<HeartbeatResponse>().ProducesProblem(400).ProducesProblem(401)
             .AgentEndpoint().WithTags("Agent").WithSummary("Allow-listed heartbeat. Device identity comes from the client certificate only.");
+        app.MapPost("/v1/agents/heartbeat/backlog", PostBacklog).Accepts<JsonArray>("application/json")
+            .Produces(202).ProducesProblem(400)
+            .AgentEndpoint().WithTags("Agent").WithSummary("Flush of heartbeats queued while offline (max 24 h). Never changes presence.");
         app.MapPost("/v1/agents/inventory", PostInventory).Accepts<JsonObject>("application/json")
             .Produces(202).ProducesProblem(400).ProducesProblem(409)
             .AgentEndpoint().WithTags("Agent").WithSummary("Allow-listed inventory snapshot; stored only when it changed.");
     }
 
-    private static async Task<(JsonElement Body, IResult? Error)> ReadAsync(HttpRequest request, CancellationToken ct)
+    private static async Task<(JsonElement Body, IResult? Error)> ReadAsync(HttpRequest request, CancellationToken ct, bool allowArray = false)
     {
         if (request.ContentLength > MaxBodyBytes) return (default, Problems.Of(413, "payload_too_large"));
         try
         {
             using var doc = await JsonDocument.ParseAsync(request.Body, default, ct);
-            return doc.RootElement.ValueKind == JsonValueKind.Object
+            return doc.RootElement.ValueKind == JsonValueKind.Object || (allowArray && doc.RootElement.ValueKind == JsonValueKind.Array)
                 ? (doc.RootElement.Clone(), null)
                 : (default, Problems.Of(400, "invalid_telemetry", "Body must be a JSON object."));
         }
@@ -98,13 +101,22 @@ internal static class TelemetryEndpoints
 
         var id = device.Required;
         var now = clock.GetUtcNow();
+        db.Set<Heartbeat>().Add(ToEntity(body, id.DeviceId, now));
+        await db.SaveChangesAsync(ct);
+        await devices.RecordSeenAsync(id.DeviceId, now, body.GetProperty("service_health").GetString()!, ct);
+
+        // Pending-command hint and policy version arrive with the command pipeline (Phase 2).
+        return TypedResults.Ok(new HeartbeatResponse(hb.Value.EffectiveIntervalSeconds, hb.Value.JitterPercent, false, null));
+    }
+
+    private static Heartbeat ToEntity(JsonElement body, Guid deviceId, DateTimeOffset receivedAt)
+    {
         string Str(string name) => body.GetProperty(name).GetString()!;
         int? NullableInt(string name) => body.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
-
-        db.Set<Heartbeat>().Add(new Heartbeat
+        return new Heartbeat
         {
-            DeviceId = id.DeviceId,
-            ReceivedAt = now,
+            DeviceId = deviceId,
+            ReceivedAt = receivedAt,
             AgentVersion = Str("agent_version"),
             OsEdition = Str("os_edition"),
             OsBuild = Str("os_build"),
@@ -115,12 +127,39 @@ internal static class TelemetryEndpoints
             ServiceHealth = Str("service_health"),
             PolicyVersionApplied = NullableInt("policy_version_applied"),
             AgentClock = DateTimeOffset.Parse(Str("agent_clock"), CultureInfo.InvariantCulture),
-        });
-        await db.SaveChangesAsync(ct);
-        await devices.RecordSeenAsync(id.DeviceId, now, Str("service_health"), ct);
+        };
+    }
 
-        // Pending-command hint and policy version arrive with the command pipeline (Phase 2).
-        return TypedResults.Ok(new HeartbeatResponse(hb.Value.EffectiveIntervalSeconds, hb.Value.JitterPercent, false, null));
+    /// <summary>
+    /// Heartbeats the agent queued while it could not reach RDC (≤ 24 h). Stored at the agent's clock time, clamped to the last 24 h,
+    /// so the timeline shows the device was running. They never change presence: only a live heartbeat does.
+    /// </summary>
+    private static async Task<IResult> PostBacklog(HttpRequest request, DeviceContext device, RdcDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        if (request.ContentLength > MaxBodyBytes * 16) return Problems.Of(413, "payload_too_large");
+        var (body, error) = await ReadAsync(request, ct, allowArray: true);
+        if (error is not null) return error;
+        if (body.ValueKind != JsonValueKind.Array || body.GetArrayLength() > 300)
+            return Problems.Of(400, "invalid_telemetry", "Body must be an array of at most 300 heartbeats.");
+        foreach (var hb in body.EnumerateArray())
+            if (AllowList.Check(AllowList.Heartbeat, hb) is { } invalid) return invalid;
+
+        var id = device.Required;
+        var now = clock.GetUtcNow();
+        var rows = body.EnumerateArray()
+            .Select(hb =>
+            {
+                var at = DateTimeOffset.Parse(hb.GetProperty("agent_clock").GetString()!, CultureInfo.InvariantCulture);
+                at = at < now.AddHours(-24) ? now.AddHours(-24) : at > now ? now : at;
+                return ToEntity(hb, id.DeviceId, new DateTimeOffset(at.UtcTicks - at.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero));
+            })
+            .DistinctBy(h => h.ReceivedAt).ToList();
+        var times = rows.Select(r => r.ReceivedAt).ToList();
+        var existing = (await db.Set<Heartbeat>().Where(h => h.DeviceId == id.DeviceId && times.Contains(h.ReceivedAt))
+            .Select(h => h.ReceivedAt).ToListAsync(ct)).ToHashSet();
+        db.Set<Heartbeat>().AddRange(rows.Where(r => !existing.Contains(r.ReceivedAt)));
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Accepted((string?)null, new { accepted = rows.Count - existing.Count });
     }
 
     private static async Task<IResult> PostInventory(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,

@@ -45,3 +45,25 @@ cd admin-ui && npm run gen:api                                          # regene
 
 ## Adding a table
 New migrations must `GRANT` explicitly to `rdc_app` (there are no default privileges). Append-only tables must implement `IAppendOnly` and be added to the trigger list in `DbProtections`; an architecture test fails otherwise.
+
+## Phase 1: enroll a device locally
+
+The API listens on `http://localhost:5080` (admin) and `https://localhost:5443` (agents, client certificates, ASP.NET dev cert).
+
+1. Grant yourself Operations: sign in as `dev-operator` once (gets 403), then as `dev-platform-admin` grant the `operations` role
+   in *Users and Roles* (or `POST /v1/users/{id}/role-assignments`). Platform Admin cannot register devices (separation of duties).
+2. *Devices → Register device* with this machine's BIOS serial (`(Get-CimInstance Win32_BIOS).SerialNumber`).
+3. *Enrollment and QC* → generate a token.
+4. Run the agent without admin rights:
+   `agent/src/Rdc.Agent.Service/bin/Debug/net10.0-windows/win-x64/RdcAgent.exe --dev-user-scope --endpoint https://localhost:5443/ --enroll-token <token> --insecure-dev-tls`
+   (`--insecure-dev-tls` only tolerates the untrusted `CN=localhost` dev certificate and only for a localhost endpoint.)
+5. See what the agent would send without enrolling: `RdcAgent.exe --collect`.
+6. Simulated fleet: `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 2 --interval-seconds 20 --insecure-dev-tls`
+   (uses the `dev-operator` client-credentials token from the mock OIDC server; needs the Operations role from step 1).
+
+Clean up the dev user-scope agent: delete `%LOCALAPPDATA%\RentFoxxy\RDC-dev`, and remove the `CN=<device id>, OU=RDC Device`
+certificate from *Current User → Personal* (certmgr.msc). Then delete its key: `certutil -user -csp "Microsoft Platform Crypto Provider" -key`
+lists `RDC-Device-…` keys; remove each with `certutil -user -csp "Microsoft Platform Crypto Provider" -delkey <name>`.
+
+Build the MSI (unsigned): `dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent` then
+`dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release` → `agent/installer/bin/x64/Release/rdc-agent.msi`.

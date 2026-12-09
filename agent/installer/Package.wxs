@@ -1,0 +1,73 @@
+<!--
+  RentFoxxy Device Control Agent — disclosed install: visible in Programs and Features and Services, normal uninstall.
+  msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://agent.rdc.example/ ENROLL_TOKEN=<single-use token> /qn
+  ENROLL_TOKEN is hidden from MSI logs and deleted by the agent after enrollment.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Package Name="RentFoxxy Device Control Agent" Manufacturer="RentFoxxy" Version="$(ProductVersion)"
+           UpgradeCode="6B0E2F4C-6E7B-4C55-9D8A-2B5F0B6A7C11" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer RentFoxxy Device Control Agent is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="AGENT_ENDPOINT" Secure="yes" />
+    <Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
+    <Property Id="ARPCONTACT" Value="RentFoxxy Support" />
+    <Property Id="ARPCOMMENTS" Value="Manages this rental laptop for RentFoxxy: health heartbeats, hardware inventory and approved commands. Collects no files, keystrokes, screenshots, browsing data or location." />
+
+    <Launch Condition="Installed OR AGENT_ENDPOINT" Message="AGENT_ENDPOINT is required (https://…)." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="CompanyDir" Name="RentFoxxy">
+        <Directory Id="INSTALLFOLDER" Name="Device Control Agent" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DataCompanyDir" Name="RentFoxxy">
+        <Directory Id="DATAFOLDER" Name="RDC" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Agent binaries (self-contained publish output). -->
+    <ComponentGroup Id="AgentFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(AgentPublishDir)**">
+        <Exclude Files="$(AgentPublishDir)RdcAgent.exe" />
+        <Exclude Files="$(AgentPublishDir)**.pdb" />
+      </Files>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="RentFoxxy Device Control Agent">
+      <ComponentGroupRef Id="AgentFiles" />
+
+      <Component Id="ServiceComponent" Directory="INSTALLFOLDER">
+        <File Id="RdcAgentExe" Source="$(AgentPublishDir)RdcAgent.exe" KeyPath="yes" />
+        <!-- Phase 1 runs as LocalSystem (TPM machine keys, LocalMachine cert store, WMI security classes). See ADR-0007. -->
+        <ServiceInstall Id="RdcAgentService" Name="RdcAgent" DisplayName="RentFoxxy Device Control Agent"
+                        Description="RentFoxxy rental device management: heartbeats, hardware inventory and approved commands. Opens no listening ports."
+                        Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
+          <!-- Restart on failure, 3 attempts, 60 s apart; failure counter resets daily. Each restart shows up as a gap/uptime reset in heartbeats. -->
+          <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="restart"
+                              RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+        </ServiceInstall>
+        <ServiceControl Id="RdcAgentControl" Name="RdcAgent" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      </Component>
+
+      <!-- Settings key: SYSTEM and Administrators only (holds the enrollment token until first contact). -->
+      <Component Id="SettingsComponent" Directory="INSTALLFOLDER" Condition="AGENT_ENDPOINT">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\RentFoxxy\RDC" ForceCreateOnInstall="yes">
+          <PermissionEx Sddl="D:PAI(A;OICI;KA;;;SY)(A;OICI;KA;;;BA)" />
+          <RegistryValue Name="AgentEndpoint" Type="string" Value="[AGENT_ENDPOINT]" KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+      <Component Id="EnrollTokenComponent" Directory="INSTALLFOLDER" Condition="ENROLL_TOKEN" Permanent="yes">
+        <RegistryValue Root="HKLM" Key="SOFTWARE\RentFoxxy\RDC" Name="EnrollToken" Type="string" Value="[ENROLL_TOKEN]" KeyPath="yes" />
+      </Component>
+
+      <!-- State folder: SYSTEM and Administrators only. -->
+      <Component Id="DataFolderComponent" Directory="DATAFOLDER" Guid="3C5F1A2B-8D4E-4F6A-9B7C-1E2D3F4A5B6C">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" />
+        </CreateFolder>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

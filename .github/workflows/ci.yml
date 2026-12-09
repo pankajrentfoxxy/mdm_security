@@ -41,13 +41,43 @@ jobs:
 
   agent:
     runs-on: windows-latest
+    env:
+      # Empty unless humans add these repository secrets; signing steps are skipped then (dev builds stay unsigned).
+      SIGNING_PFX: ${{ secrets.AGENT_SIGNING_PFX_BASE64 }}
+      SIGNING_PASSWORD: ${{ secrets.AGENT_SIGNING_PFX_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { global-json-file: global.json }
       - run: dotnet build agent/Rdc.Agent.slnx -c Release
       - run: dotnet test --project agent/tests/Rdc.Agent.Core.Tests --no-build -c Release
-      # Phase 1: WiX MSI build. Code signing runs only where humans supply the certificate secret.
+      - name: Publish agent (self-contained)
+        run: dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent
+      # Code signing: only when humans have supplied the certificate as repository secrets. Never commit a signing key.
+      - name: Sign agent binary
+        if: env.SIGNING_PFX != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:SIGNING_PASSWORD agent/artifacts/publish/RdcAgent/RdcAgent.exe
+          Remove-Item $pfx
+      - name: Build MSI
+        run: dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release
+      - name: Sign MSI
+        if: env.SIGNING_PFX != ''
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:SIGNING_PASSWORD agent/installer/bin/x64/Release/rdc-agent.msi
+          Remove-Item $pfx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdc-agent-msi
+          path: agent/installer/bin/x64/Release/rdc-agent.msi
 
   admin-ui:
     runs-on: ubuntu-latest

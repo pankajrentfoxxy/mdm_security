@@ -17,6 +17,9 @@
     <Project Path="backend/src/Rdc.Modules.Telemetry/Rdc.Modules.Telemetry.csproj" />
     <Project Path="backend/src/Rdc.Platform/Rdc.Platform.csproj" />
   </Folder>
+  <Folder Name="/simulator/">
+    <Project Path="simulator/Rdc.Simulator/Rdc.Simulator.csproj" />
+  </Folder>
   <Folder Name="/backend/tests/" />
   <Folder Name="/backend/tests/Architecture/">
     <Project Path="backend/tests/Architecture/Rdc.ArchitectureTests.csproj" />

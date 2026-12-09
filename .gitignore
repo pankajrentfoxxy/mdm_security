@@ -13,3 +13,4 @@ dist/
 *.key
 *.pem
 !deploy/**/README*.pem
+artifacts/

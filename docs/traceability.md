@@ -4,10 +4,10 @@ One row per requirement. Status: ✅ done and tested · 🟡 foundation only · 
 
 | Req | Title | Status | Code | Tests | Evidence |
 |---|---|---|---|---|---|
-| RDC-001 | Asset enrollment | 🟡 schema | `Rdc.Modules.Devices`, `Rdc.Modules.Enrollment` (entities, unique serial/asset, one active enrollment per device) | — | Phase 1 |
-| RDC-002 | Device identity | 🟡 schema + key ADR | `enrollments` (cert thumbprint unique, key_protection); ADR-0004 | — | Phase 1 |
-| RDC-003 | Heartbeat | 🟡 schema | `heartbeats` partitioned monthly (`DbProtections.HeartbeatsTable`) | — | Phase 1 |
-| RDC-004 | Inventory | 🟡 schema | `inventory_snapshots` | — | Phase 1 |
+| RDC-001 | Asset enrollment | ✅ | `DeviceEndpoints` (register, list, detail, QC), `EnrollmentEndpoints` (tokens, enroll), agent `AgentWorker.TryEnrollAsync`, MSI `agent/installer` | `Full_provisioning_flow_reaches_qc_passed`, `Token_is_single_use_and_older_tokens_are_invalidated`, `Expired_token_is_rejected`, `Serial_and_asset_conflicts_are_rejected` | `docs/evidence/phase-1/hp-victus-16.md`; Dell + Lenovo pending (human) |
+| RDC-002 | Device identity | ✅ | `DeviceCa` (KMS-backed CA, CSR issuance), `AgentAuthMiddleware`, `DeviceIdentityService`, agent `DeviceKey` (TPM / software); ADR-0004, ADR-0008 | `Weak_or_malformed_csr_is_rejected`, `Unknown_revoked_or_missing_certificates_get_401_and_a_security_event`, `Certificate_renewal_supersedes_the_old_certificate` | HP run: TPM key, real mTLS |
+| RDC-003 | Heartbeat | ✅ | `TelemetryEndpoints` (heartbeat, backlog), `PresenceJob`, `HeartbeatPartitionJob`, agent `Schedule`, `HeartbeatQueue`; `shared/telemetry/heartbeat.v1.schema.json` | `Presence_comes_only_from_missed_heartbeats`, `Queued_heartbeats_fill_the_timeline_but_never_change_presence`, agent `TelemetryTests` | Simulator: 50 devices, 0 errors, p95 46 ms |
+| RDC-004 | Inventory | ✅ | `TelemetryEndpoints.PostInventory` (allow-list, change-only snapshots, hardware revisions), agent `Collectors`; ADR-0009 | `Unknown_telemetry_fields_are_rejected_and_not_stored`, `Inventory_is_stored_only_when_changed_and_serial_mismatch_raises_an_alert`, agent schema tests | HP run inventory |
 | RDC-005 | Remote session lock | ⬜ | — | — | Phase 2 |
 | RDC-006 | Customer notices | 🟡 schema | `notice_templates` (approver ≠ author), `notices` | — | Phase 3 |
 | RDC-007 | Command pipeline | 🟡 schema + DB guards | `commands`, `command_transitions` (append-only), `rdc_commands_guard`; ADR-0005, ADR-0006; JCS (`Jcs.cs`) | `Terminal_commands_never_change_and_commands_are_never_deleted`, `JcsTests` | Phase 2 |

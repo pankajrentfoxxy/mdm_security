@@ -1,27 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, AppShell, Badge, Button, Code, Group, Loader, NavLink, Stack, Table, Text, TextInput, Title } from '@mantine/core';
-import { api, ApiError, type Schemas } from './api/client';
+import { Alert, AppShell, Badge, Button, Group, Loader, NavLink, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { api, type Schemas } from './api/client';
+import { ErrorBox } from './ErrorBox';
+import { DeviceDetail, DeviceList, QcScreen } from './Devices';
 import { accessToken, login, logout } from './auth';
 import { formatIst } from './time';
 
-type Page = 'home' | 'audit' | 'users';
-
-/** Shows the problem code and correlation ID so support can trace any failure. */
-function ErrorBox({ error }: { error: unknown }) {
-  if (error instanceof ApiError)
-    return (
-      <Alert color="red" title={error.code}>
-        {error.message}
-        {error.correlationId && <Text size="xs" mt="xs">Correlation ID: <Code>{error.correlationId}</Code></Text>}
-      </Alert>
-    );
-  return <Alert color="red" title="error">{String(error)}</Alert>;
-}
+type Page = 'home' | 'devices' | 'qc' | 'audit' | 'users';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [page, setPage] = useState<Page>('home');
+  const [deviceId, setDeviceId] = useState<string | null>(null);
   useEffect(() => void accessToken().then((t) => setSignedIn(!!t)), []);
 
   const me = useQuery({
@@ -54,6 +45,8 @@ export function App() {
       </AppShell.Header>
       <AppShell.Navbar p="xs" component="nav" aria-label="Main">
         <NavLink label="Home" active={page === 'home'} onClick={() => setPage('home')} />
+        {perms.has('device_read') && <NavLink label="Devices" active={page === 'devices'} onClick={() => { setPage('devices'); setDeviceId(null); }} />}
+        {perms.has('qc_sign_off') && <NavLink label="Enrollment and QC" active={page === 'qc'} onClick={() => setPage('qc')} />}
         {perms.has('audit_read') && <NavLink label="Audit Explorer" active={page === 'audit'} onClick={() => setPage('audit')} />}
         {perms.has('users_read') && <NavLink label="Users and Roles" active={page === 'users'} onClick={() => setPage('users')} />}
       </AppShell.Navbar>
@@ -61,6 +54,9 @@ export function App() {
         {me.isLoading && <Loader />}
         {me.error && <ErrorBox error={me.error} />}
         {me.data && page === 'home' && <Home me={me.data} />}
+        {me.data && page === 'devices' && !deviceId && <DeviceList canRegister={perms.has('device_register')} onOpen={setDeviceId} />}
+        {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} onBack={() => setDeviceId(null)} />}
+        {me.data && page === 'qc' && <QcScreen canCreateToken={perms.has('enrollment_token_create')} />}
         {me.data && page === 'audit' && <AuditExplorer />}
         {me.data && page === 'users' && <Users />}
       </AppShell.Main>

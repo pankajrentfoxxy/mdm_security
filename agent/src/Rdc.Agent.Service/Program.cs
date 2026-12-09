@@ -1,19 +1,28 @@
+using System.Text.Json;
 using Rdc.Agent.Core;
+using Rdc.Agent.Service;
 
-// Phase 0 skeleton: a disclosed, visible Windows Service host. Enrollment, heartbeat and inventory arrive in Phase 1.
+// RentFoxxy Device Control Agent — a disclosed Windows service (visible in Services and Programs and Features).
+//   RdcAgent.exe                      run as the Windows service (LocalSystem, machine key store, settings from HKLM)
+//   RdcAgent.exe --collect            print the allow-listed heartbeat + inventory this machine would send, then exit
+//   RdcAgent.exe --dev-user-scope --endpoint https://localhost:5443/ [--enroll-token T] [--insecure-dev-tls]
+//                                     dev only: run in the console as the current user (CurrentUser store, user key)
+if (args.Contains("--collect"))
+{
+    Console.WriteLine(JsonSerializer.Serialize(new
+    {
+        heartbeat = Collectors.Heartbeat(ServiceHealth.Healthy, null, TimeProvider.System),
+        inventory = Collectors.Inventory(),
+        key_protection_available = DeviceKey.TpmAvailable() ? "tpm" : "software_dpapi",
+    }, new JsonSerializerOptions(Wire.Json) { WriteIndented = true }));
+    return 0;
+}
+
+var settings = AgentSettings.From(args);
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(o => o.ServiceName = AgentConfig.ServiceName);
+builder.Services.AddSingleton(settings);
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<AgentWorker>();
 await builder.Build().RunAsync();
-
-internal sealed partial class AgentWorker(ILogger<AgentWorker> log) : BackgroundService
-{
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        LogStarted(log, AgentConfig.DisplayName);
-        return Task.CompletedTask;
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "{Name} started (not enrolled; enrollment arrives in Phase 1)")]
-    private static partial void LogStarted(ILogger logger, string name);
-}
+return 0;

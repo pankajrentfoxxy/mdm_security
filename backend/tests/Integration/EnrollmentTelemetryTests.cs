@@ -321,6 +321,27 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
     }
 
     [Fact]
+    public async Task Queued_heartbeats_fill_the_timeline_but_never_change_presence()
+    {
+        var op = await OperatorAsync();
+        var e = await EnrollAsync(op);
+        JsonObject At(DateTimeOffset t) { var h = Heartbeat(); h["agent_clock"] = t.ToString("O"); return h; }
+        var now = DateTimeOffset.UtcNow;
+        var backlog = new JsonArray(At(now.AddHours(-3)), At(now.AddHours(-2)), At(now.AddHours(-2)), At(now.AddDays(-5)));
+        var r = await Ok<JsonElement>(await f.AgentClient(e.Cert).PostAsJsonAsync("/v1/agents/heartbeat/backlog", backlog));
+        Assert.Equal(3, r.GetProperty("accepted").GetInt32()); // duplicate dropped; 5-day-old one clamped to 24 h ago
+
+        var detail = await Ok<DeviceDetailDto>(await op.GetAsync($"/v1/devices/{e.DeviceId}"));
+        Assert.Null(detail.LastSeenAt);
+        Assert.Equal("never_seen", detail.Presence);
+        var timeline = await Ok<List<HeartbeatBucketDto>>(await op.GetAsync($"/v1/devices/{e.DeviceId}/heartbeats?hours=48"));
+        Assert.Equal(3, timeline.Sum(b => b.Received));
+
+        var bad = new JsonArray(At(now)); ((JsonObject)bad[0]!)["ip_address"] = "10.0.0.1";
+        Assert.Equal("unknown_field", await Code(await f.AgentClient(e.Cert).PostAsJsonAsync("/v1/agents/heartbeat/backlog", bad)));
+    }
+
+    [Fact]
     public async Task Agent_endpoints_reject_unknown_enroll_fields()
     {
         var body = new JsonObject

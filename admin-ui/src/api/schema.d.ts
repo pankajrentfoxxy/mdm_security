@@ -98,6 +98,422 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/qc/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provisioning queue: devices being provisioned, plus devices passed QC today. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QcQueueItemDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/enrollment-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Single-use enrollment token for the technician (shown once, valid 24 h). Earlier unused tokens are invalidated. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EnrollmentTokenDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EnrollRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EnrollResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/cert/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RenewCertificateRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EnrollResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow-listed heartbeat. Device identity comes from the client certificate only. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JsonObject"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HeartbeatResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/heartbeat/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Flush of heartbeats queued while offline (max 24 h). Never changes presence. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JsonArray"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Allow-listed inventory snapshot; stored only when it changed. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JsonObject"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/security-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    device_id?: string;
+                    type?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageOfSecurityEventDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/users": {
         parameters: {
             query?: never;
@@ -109,7 +525,7 @@ export interface paths {
             parameters: {
                 query?: {
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -223,7 +639,7 @@ export interface paths {
                     from?: string;
                     to?: string;
                     cursor?: string;
-                    limit?: number | string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -286,6 +702,269 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    presence?: string;
+                    lifecycle_state?: string;
+                    q?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PageOfDeviceListItemDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Register an asset before provisioning. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RegisterDeviceRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceListItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceDetailDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateDeviceRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceListItemDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/v1/devices/{id}/heartbeats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hourly received vs expected heartbeats (timeline). */
+        get: {
+            parameters: {
+                query?: {
+                    hours?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HeartbeatBucketDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/qc-signoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Technician sign-off after certificate and heartbeat checks pass. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["QcSignOffRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QcStatusDto"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -294,7 +973,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: int64 */
-            seq: number | string;
+            seq: number;
             /** Format: date-time */
             occurred_at: string;
             actor_type: string;
@@ -315,15 +994,101 @@ export interface components {
         ChainStatusDto: {
             verified: boolean;
             /** Format: int64 */
-            event_count: number | string;
+            event_count: number;
             /** Format: int64 */
-            last_seq: null | number | string;
+            last_seq: null | number;
             last_hash: null | string;
             /** Format: int64 */
-            first_broken_seq: null | number | string;
+            first_broken_seq: null | number;
             problem: null | string;
             /** Format: date-time */
             verified_at: string;
+        };
+        DeviceDetailDto: {
+            /** Format: uuid */
+            id: string;
+            rentfoxxy_asset_id: string;
+            serial_number: string;
+            manufacturer: string;
+            model: string;
+            hardware_revision: null | components["schemas"]["HardwareRevisionDto"];
+            lifecycle_state: string;
+            presence: string;
+            health: string;
+            /** Format: date-time */
+            last_seen_at: null | string;
+            business_critical: boolean;
+            /** Format: date-time */
+            created_at: string;
+            enrollment: null | components["schemas"]["EnrollmentDto"];
+            latest_heartbeat: null | components["schemas"]["LatestHeartbeatDto"];
+            latest_inventory: null | components["schemas"]["JsonNode"];
+            /** Format: date-time */
+            inventory_captured_at: null | string;
+            /** Format: int32 */
+            open_alerts: number;
+            qc: components["schemas"]["QcStatusDto"];
+            /** Format: date-time */
+            as_of: string;
+        };
+        DeviceListItemDto: {
+            /** Format: uuid */
+            id: string;
+            rentfoxxy_asset_id: string;
+            serial_number: string;
+            manufacturer: string;
+            model: string;
+            lifecycle_state: string;
+            presence: string;
+            health: string;
+            /** Format: date-time */
+            last_seen_at: null | string;
+            business_critical: boolean;
+            enrolled: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        EnrollRequest: {
+            enrollment_token: string;
+            csr_pem: string;
+            serial_number: string;
+            manufacturer: string;
+            model: string;
+            key_protection: string;
+            agent_version: string;
+        };
+        EnrollResponse: {
+            /** Format: uuid */
+            device_id: string;
+            /** Format: uuid */
+            enrollment_id: string;
+            certificate_pem: string;
+            ca_certificate_pem: string;
+            /** Format: date-time */
+            cert_not_after: string;
+            command_signing_keys: components["schemas"]["SigningKeyDto"][];
+            heartbeat: components["schemas"]["HeartbeatConfigDto"];
+        };
+        EnrollmentDto: {
+            /** Format: uuid */
+            id: string;
+            status: string;
+            key_protection: string;
+            cert_thumbprint: string;
+            /** Format: date-time */
+            cert_not_after: string;
+            agent_version: string;
+            /** Format: date-time */
+            enrolled_at: string;
+        };
+        EnrollmentTokenDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            device_id: string;
+            token: string;
+            /** Format: date-time */
+            expires_at: string;
         };
         GrantRoleRequest: {
             role: components["schemas"]["Role"];
@@ -331,7 +1096,57 @@ export interface components {
             /** Format: date-time */
             expires_at: null | string;
         };
+        HardwareRevisionDto: {
+            /** Format: uuid */
+            id: string;
+            manufacturer: string;
+            model: string;
+            tpm_version: null | string;
+            bios_vendor: null | string;
+        };
+        HeartbeatBucketDto: {
+            /** Format: date-time */
+            hour: string;
+            /** Format: int32 */
+            received: number;
+            /** Format: int32 */
+            expected: number;
+        };
+        HeartbeatConfigDto: {
+            /** Format: int32 */
+            interval_seconds: number;
+            /** Format: int32 */
+            jitter_percent: number;
+        };
+        HeartbeatResponse: {
+            /** Format: int32 */
+            next_interval_seconds: number;
+            /** Format: int32 */
+            jitter_percent: number;
+            pending_commands: boolean;
+            /** Format: int32 */
+            policy_version: null | number;
+        };
+        JsonArray: unknown[];
         JsonNode: unknown;
+        JsonObject: Record<string, never>;
+        LatestHeartbeatDto: {
+            /** Format: date-time */
+            received_at: string;
+            agent_version: string;
+            os_edition: string;
+            os_build: string;
+            /** Format: int64 */
+            uptime_s: number;
+            power: string;
+            /** Format: int32 */
+            battery_percent: null | number;
+            network: string;
+            service_health: string;
+            /** Format: int32 */
+            policy_version_applied: null | number;
+            os_supported: boolean;
+        };
         MeDto: {
             /** Format: uuid */
             id: string;
@@ -346,6 +1161,14 @@ export interface components {
             items: components["schemas"]["AuditEventDto"][];
             next_cursor: null | string;
         };
+        PageOfDeviceListItemDto: {
+            items: components["schemas"]["DeviceListItemDto"][];
+            next_cursor: null | string;
+        };
+        PageOfSecurityEventDto: {
+            items: components["schemas"]["SecurityEventDto"][];
+            next_cursor: null | string;
+        };
         PageOfUserDto: {
             items: components["schemas"]["UserDto"][];
             next_cursor: null | string;
@@ -354,9 +1177,51 @@ export interface components {
             type?: null | string;
             title?: null | string;
             /** Format: int32 */
-            status?: null | number | string;
+            status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        QcQueueItemDto: {
+            /** Format: uuid */
+            device_id: string;
+            rentfoxxy_asset_id: string;
+            serial_number: string;
+            model: string;
+            lifecycle_state: string;
+            certificate_ok: boolean;
+            heartbeat_ok: boolean;
+            test_notice: string;
+            key_protection: null | string;
+            /** Format: date-time */
+            enrolled_at: null | string;
+            /** Format: date-time */
+            last_seen_at: null | string;
+            /** Format: date-time */
+            qc_passed_at: null | string;
+        };
+        QcSignOffRequest: {
+            notes: string;
+        };
+        QcStatusDto: {
+            certificate_ok: boolean;
+            heartbeat_ok: boolean;
+            test_notice: string;
+            /** Format: date-time */
+            signed_off_at: null | string;
+            /** Format: uuid */
+            signed_off_by: null | string;
+        };
+        RegisterDeviceRequest: {
+            rentfoxxy_asset_id: string;
+            serial_number: string;
+            manufacturer: string;
+            model: string;
+            business_critical: boolean;
+            reason: null | string;
+        };
+        RenewCertificateRequest: {
+            csr_pem: string;
+            key_protection: string;
         };
         RevokeRoleRequest: {
             reason: string;
@@ -375,6 +1240,35 @@ export interface components {
             expires_at: null | string;
             /** Format: date-time */
             revoked_at: null | string;
+        };
+        SecurityEventDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            device_id: null | string;
+            type: string;
+            severity: string;
+            source: string;
+            details: null | components["schemas"]["JsonNode"];
+            signature_valid: null | boolean;
+            status: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SigningKeyDto: {
+            key_id: string;
+            algorithm: string;
+            public_key_spki: string;
+            /** Format: date-time */
+            not_before: string;
+            /** Format: date-time */
+            not_after: null | string;
+        };
+        UpdateDeviceRequest: {
+            manufacturer: null | string;
+            model: null | string;
+            business_critical: null | boolean;
+            reason: string;
         };
         UserDto: {
             /** Format: uuid */

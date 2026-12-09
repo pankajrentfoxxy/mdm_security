@@ -38,3 +38,21 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | P0-9 | Finance has no `device_read` (data minimisation); recovery cases will show asset ID only. | Low. |
 | P0-10 | Audit chain writes are serialised with one PostgreSQL advisory lock. Adequate for admin-rate traffic; revisit if agent security events become high-volume. | Low. |
 | P0-11 | Dev ports avoid common clashes: PostgreSQL 15433, MinIO 9100/9101, OIDC 8081, API 5080, UI 5173. | None. |
+
+## Assumptions introduced in Phase 1
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| P1-1 | Device client certs: 90 days, renewed by the agent when < 30 days remain (new key each time). CA key in KMS (`KeyPurpose.DeviceCa`). Revocation = enrollment status, no CRL/OCSP. | Low. |
+| P1-2 | CSR keys accepted: ECDSA P-256 or RSA ≥ 2048 (what TPM 2.0 supports). | Low. |
+| P1-3 | Enrollment tokens: 32 random bytes, SHA-256 stored, 24 h, single use; generating a new one invalidates older unused ones; the device moves `in_stock/returned/reimaging → provisioning`. A serial mismatch does **not** consume the token. | Low. |
+| P1-4 | A second enrollment of an asset with an active enrollment returns 409 `asset_conflict`; re-enroll arrives with the Phase 4 lifecycle flows. | Low. |
+| P1-5 | QC sign-off requires certificate OK + a heartbeat since enrollment. "Test notice OK" is shown as *Phase 3* (notices do not exist yet). Moves `provisioning → qc_passed`. | Low. |
+| P1-6 | Presence: `online` on each heartbeat; job every 60 s marks `stale` after 3 × interval, `offline` after 24 h. Presence uses server receive time only. | Low. |
+| P1-7 | Queued heartbeats (≤ 24 h, ≤ 300 per flush) are stored at agent clock clamped to the last 24 h and never change presence. | Low. |
+| P1-8 | Inventory serial ≠ enrolled serial → 409 + `cert_invalid` (high) security event, nothing stored. | Low. |
+| P1-9 | Unsupported OS = below Windows 10 22H2 (19045) or Windows 11 23H2 (22631), configurable (`OsSupport`). Flag only, never blocks. | Low. |
+| P1-10 | Agent runs as LocalSystem in Phase 1 (ADR-0007). | Medium: Phase 4 split. |
+| P1-11 | WiX **5** is used for the MSI. WiX 6+ requires accepting the Open Source Maintenance Fee EULA — a licensing decision for RentFoxxy. | Low: upgrade is mechanical. |
+| P1-12 | Agent and admin APIs are separated by port (`AgentAuth:AgentPort`); behind a TLS-terminating gateway the forwarded cert header is trusted only with the gateway shared secret (ADR-0008). | Medium. |
+| P1-13 | API JSON number handling is strict (numbers sent as strings are rejected). | Low. |

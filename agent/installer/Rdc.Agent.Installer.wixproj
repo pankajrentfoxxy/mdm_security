@@ -1,0 +1,15 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- Unsigned in dev. CI signs RdcAgent.exe and the MSI with a key supplied by humans (see .github/workflows/ci.yml, agent-msi job). -->
+  <PropertyGroup>
+    <OutputName>rdc-agent</OutputName>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <AgentPublishDir Condition="'$(AgentPublishDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\publish\RdcAgent\</AgentPublishDir>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.1</ProductVersion>
+    <DefineConstants>AgentPublishDir=$(AgentPublishDir);ProductVersion=$(ProductVersion)</DefineConstants>
+    <SuppressValidation>true</SuppressValidation>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+  </ItemGroup>
+</Project>

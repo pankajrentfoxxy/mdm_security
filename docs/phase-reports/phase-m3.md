@@ -135,10 +135,23 @@
 4. **A user with local admin can always reinstall Windows.** The BIOS supervisor password and the `agent_missing` alert make that slower and
    visible. It cannot be prevented, and we never claim it can.
 
-## Next phase plan (M4: notifications and customer communication)
-- Per-tenant notification channels (email first, then SMS/WhatsApp through a provider), with templates and opt-out rules.
-- Delivering unlock codes to the named customer contact, with audit and no code stored.
-- Per-tenant ERP and CRM connectors, replacing the single-tenant feed (M1-4).
-- An alert digest for vendors; alerts still never queue commands.
+## Next phase plan (M4: Vendor SaaS)
+- **Self-serve vendor sign-up and KYC review.** KYC is a document check by a RentFoxxy operator.
+- **Plans and billing:**
+  - Plans, subscriptions and metering with Razorpay, in test mode until you supply live keys.
+  - Feature flags gate commands by plan; going over quota blocks only new enrollments.
+- **Device-side disclosure:** tenant branding, a first sign-in disclosure, and a tray app on the device.
+- **Alerts:**
+  - Alert rules and channels: email, SMS, WhatsApp and webhooks. This also enables sending unlock codes to the named customer contact.
+  - Alerts still never queue commands.
+- **Data in and out:**
+  - CSV device import.
+  - A public REST API with API keys scoped to their tenant.
+  - The RentFoxxy CRM connector moved behind the connector interface (ends M1-4).
+- **Operator console:** tenants, suspensions (which freeze commands) and cross-tenant serial alerts.
+- **Questions to settle before M4:**
+  - Which SMS/WhatsApp provider?
+  - Who reviews KYC at RentFoxxy?
+  - The Razorpay test-account details, entered by you, never committed.
 
 Waiting for 'start the next phase'.

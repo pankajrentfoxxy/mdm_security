@@ -67,6 +67,8 @@ public sealed record ContractTerms(Guid ContractId, string ErpContractId, string
 public interface ICustomerDirectory
 {
     Task<ContractTerms?> GetContractAsync(Guid contractId, CancellationToken ct = default);
+    /// <summary>Contracts whose CRM overdue case is open (reference only, for the Recovery tile).</summary>
+    Task<int> CountOpenOverdueAsync(CancellationToken ct = default);
 }
 
 /// <summary>
@@ -90,6 +92,8 @@ public interface ICommandQueue
     Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default);
     /// <summary>The agent refused a command it received (signed security event). Fails it so it is not redelivered forever.</summary>
     Task FailFromAgentRejectionAsync(Guid deviceId, Guid commandId, string rejectionType, CancellationToken ct = default);
+    /// <summary>Latest QC test notice per device: its command state and when it was requested.</summary>
+    Task<IReadOnlyDictionary<Guid, (string State, DateTimeOffset RequestedAt)>> QcNoticesAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
 }
 
 public sealed record ApprovalRecord(Guid ApproverId, bool Approved, string? Comment, DateTimeOffset StepUpAuthAt, DateTimeOffset DecidedAt);
@@ -100,6 +104,55 @@ public interface IApprovalStore
     /// <returns>false if this approver already decided on this command.</returns>
     Task<bool> TryRecordAsync(Guid commandId, Guid approverId, bool approved, string? comment, DateTimeOffset stepUpAuthAt, CancellationToken ct = default);
     Task<IReadOnlyList<ApprovalRecord>> ListAsync(Guid commandId, CancellationToken ct = default);
+}
+
+/// <summary>What placeholders may draw on. Filled by the server only; requesters never supply notice text.</summary>
+public sealed record NoticeContext(string AssetId, string? CustomerName, string? ErpContractId, string? SupportContact);
+
+public sealed record RenderedNotice(Guid? TemplateId, int TemplateVersion, string Category, string Text, string SupportContact, Guid? ApprovedBy);
+
+public sealed record NoticeRecord(Guid? TemplateId, int TemplateVersion, string Category, string RenderedText, string SupportContact,
+    DateTimeOffset? ShownAt, DateTimeOffset? DismissedAt);
+
+/// <summary>Implemented by Notices. Only published (approved) templates render; RecordAsync runs in the caller's transaction.</summary>
+public interface INotices
+{
+    /// <returns>Error code template_not_found / template_not_published when it cannot be sent.</returns>
+    Task<(RenderedNotice? Notice, string? Error)> RenderAsync(Guid templateId, NoticeContext ctx, CancellationToken ct = default);
+    /// <summary>Fixed, code-reviewed text for the QC "test notice OK" check on devices still in RentFoxxy's hands.</summary>
+    RenderedNotice QcTestNotice(NoticeContext ctx);
+    Task RecordAsync(Guid commandId, RenderedNotice notice, CancellationToken ct = default);
+    Task MarkShownAsync(Guid commandId, DateTimeOffset at, CancellationToken ct = default);
+    Task MarkDismissedAsync(Guid commandId, DateTimeOffset at, CancellationToken ct = default);
+    Task<NoticeRecord?> GetAsync(Guid commandId, CancellationToken ct = default);
+}
+
+/// <summary>
+/// Implemented by Erp. Queues an RDC → CRM event in erp_event_outbox on the caller's DbContext, so the caller's
+/// SaveChanges persists it in the same transaction as the business change. Types: docs/erp/events.md.
+/// </summary>
+public interface IErpOutbound
+{
+    Task EmitAsync(string type, Guid deviceId, JsonObject data, CancellationToken ct = default);
+}
+
+public sealed record AssetUpsert(string AssetId, string SerialNumber, string Manufacturer, string Model);
+
+/// <summary>Result of applying a CRM fact. Error null = applied (or already true). Retryable = may succeed once earlier events arrive.</summary>
+public sealed record SyncOutcome(string? Error = null, bool Retryable = false, bool Stale = false)
+{
+    public static readonly SyncOutcome Ok = new();
+}
+
+public sealed record AssetState(Guid DeviceId, string AssetId, string SerialNumber, string LifecycleState, Guid? ActiveContractId);
+
+/// <summary>Implemented by Devices: the only device changes the ERP inbox may make (registry facts and assignments; never commands).</summary>
+public interface IAssetSync
+{
+    Task<SyncOutcome> UpsertAsync(AssetUpsert asset, CancellationToken ct = default);
+    Task<SyncOutcome> DispatchAsync(string assetId, Guid contractId, Guid customerId, DateTimeOffset at, CancellationToken ct = default);
+    Task<SyncOutcome> ReturnAsync(string assetId, DateTimeOffset at, CancellationToken ct = default);
+    Task<IReadOnlyList<AssetState>> ListAsync(IReadOnlyCollection<string> assetIds, CancellationToken ct = default);
 }
 
 /// <summary>Implemented by Recovery.</summary>

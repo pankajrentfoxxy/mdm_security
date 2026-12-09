@@ -14,6 +14,8 @@ RDC is an asset-protection and IT-security tool for company-owned rental laptops
 | "Logged-on user present" (yes/no only) | Agent inventory | Lock safety (no user → no lock) | No (no identity) | Latest + changes |
 | Agent version, OS edition/build, uptime, power source/battery %, network type (wired/Wi-Fi/none), service health, policy version, local clock | Agent heartbeat | Presence, health, support | No | 90 days hot, then archive |
 | Customer name, support contact, contract references, overdue-case reference | CRM | Policy checks (flags), support | Yes (business contact) | Contract + legal period |
+| Notices shown: rendered text, template version, shown and dismissed times | Backend / agent signed results | Proof of what was shown and when | Contains customer name if the template uses it | Contract + legal period |
+| CRM sync messages (inbox/outbox payloads: asset, serial, customer name, sales order, overdue case reference) | CRM / backend | Sync, replay, dispute evidence | Business contact names | 1 year (proposed) |
 | RDC staff: IdP subject, email, display name, roles, sign-in times, IP | OIDC / API | Access control, audit | Yes (employees) | Audit ≥ 3 years |
 | Audit events | Backend | Accountability, dispute evidence | May contain staff identifiers | ≥ 3 years, immutable |
 

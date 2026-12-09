@@ -1,0 +1,401 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rdc.rentfoxxy.internal/schemas/erp/erp-event.v1.schema.json",
+  "title": "CRM → RDC event (POST /v1/erp/events)",
+  "description": "HMAC-signed (docs/erp/events.md). Unknown fields are rejected. Overdue events carry a reference only: RDC never turns them into a command, notice or lock. Customer consent flags are deliberately absent: the CRM does not hold them (docs/erp/mapping.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "type",
+    "occurred_at",
+    "source",
+    "data"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "enum": [
+        "asset.registered",
+        "asset.updated",
+        "customer.upserted",
+        "contract.upserted",
+        "device.dispatched",
+        "device.returned",
+        "contract.overdue_case_opened",
+        "contract.overdue_case_updated",
+        "contract.overdue_case_closed"
+      ]
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "const": "crm"
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "asset.registered"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "serial_number",
+              "manufacturer",
+              "model"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "serial_number": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "manufacturer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "asset.updated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "serial_number",
+              "manufacturer",
+              "model"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "serial_number": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "manufacturer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "customer.upserted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "erp_customer_id",
+              "name"
+            ],
+            "properties": {
+              "erp_customer_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "support_contact": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "contract.upserted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "erp_contract_id",
+              "erp_customer_id",
+              "status"
+            ],
+            "properties": {
+              "erp_contract_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "erp_customer_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "closed",
+                  "cancelled"
+                ]
+              },
+              "start_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "end_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "device.dispatched"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "erp_contract_id",
+              "dispatched_at"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "erp_contract_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "dispatched_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "device.returned"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "returned_at"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "returned_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "contract.overdue_case_opened"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "erp_contract_id",
+              "case_ref"
+            ],
+            "properties": {
+              "erp_contract_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "case_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "contract.overdue_case_updated"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "erp_contract_id",
+              "case_ref"
+            ],
+            "properties": {
+              "erp_contract_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "case_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "contract.overdue_case_closed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "erp_contract_id",
+              "case_ref"
+            ],
+            "properties": {
+              "erp_contract_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "case_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

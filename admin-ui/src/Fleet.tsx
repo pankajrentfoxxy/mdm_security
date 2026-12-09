@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { CustomerFlags, NoticeTemplates } from './Notices';
 import { Stat, label } from './Commands';
 import { formatIst } from './time';
 
@@ -27,6 +28,7 @@ export function FleetOverview() {
         <Stat name="On current policy" value={d.policy_version === 0 ? '—' : `${d.on_current_policy}`} hint={d.policy_version === 0 ? 'No policy published' : `policy version ${d.policy_version}`} />
         <Stat name="Dispatched devices enrolled" value={pct(d.enrollment_rate_percent)} hint={`${d.dispatched_enrolled} of ${d.dispatched}`} />
         <Stat name="Open recovery cases" value={String(d.open_recovery_cases)} />
+        <Stat name="Overdue references from CRM" value={String(d.open_overdue_case_refs)} />
         <Stat name="Commands, last 24 h" value={String(d.commands24h)} hint={`${d.failed_commands24h} failed (${pct(d.failed_rate_percent)})`} />
         <Stat name="Delivery latency p50 / p95" value={`${secs(d.receipt_p50_seconds)} / ${secs(d.receipt_p95_seconds)}`} />
       </SimpleGrid>
@@ -101,6 +103,8 @@ export function PolicyManager({ me, perms }: { me: Schemas['MeDto']; perms: Set<
           <Button onClick={() => act.mutate()} disabled={reason.trim().length < 10} loading={act.isPending}>Confirm</Button>
         </Stack>
       </Modal>
+      <NoticeTemplates me={me} perms={perms} />
+      <CustomerFlags perms={perms} />
     </Stack>
   );
 }

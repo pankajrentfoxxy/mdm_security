@@ -30,6 +30,9 @@ public sealed class RdcClient(HttpClient http)
     public Task<JsonElement> CommandResultAsync(Guid commandId, JsonObject result, CancellationToken ct) =>
         PostAsync<JsonElement>($"v1/agents/commands/{commandId}/result", result, ct);
 
+    public Task<JsonElement> NoticeDismissedAsync(Guid commandId, JsonObject message, CancellationToken ct) =>
+        PostAsync<JsonElement>($"v1/agents/commands/{commandId}/notice-dismissed", message, ct);
+
     public Task<JsonElement> SecurityEventAsync(JsonObject ev, CancellationToken ct) => PostAsync<JsonElement>("v1/security-events", ev, ct);
 
     private async Task<T> PostAsync<T>(string path, object body, CancellationToken ct)

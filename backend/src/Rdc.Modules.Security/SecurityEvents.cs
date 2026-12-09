@@ -14,11 +14,26 @@ using Rdc.Platform.Security;
 namespace Rdc.Modules.Security;
 
 /// <summary>Records security events. Raising one never queues a command: alerts are for humans (no punitive automation).</summary>
-internal sealed class SecurityEventService(RdcDbContext db, TimeProvider clock) : ISecurityEvents
+internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, TimeProvider clock) : ISecurityEvents
 {
+    /// <summary>Signs someone may have interfered with the agent; forwarded to the CRM as device.tamper_alert (type and time only).</summary>
+    internal static readonly HashSet<SecurityEventType> Tamper =
+    [
+        SecurityEventType.AgentMissing, SecurityEventType.ServiceStopped, SecurityEventType.SignatureMismatch, SecurityEventType.CertInvalid,
+        SecurityEventType.WrongDeviceRejected, SecurityEventType.ReplayRejected,
+    ];
+
+    internal static Task ForwardAsync(IErpOutbound erp, SecurityEvent e, CancellationToken ct) =>
+        e.DeviceId is { } d && Tamper.Contains(e.Type)
+            ? erp.EmitAsync("device.tamper_alert", d, new JsonObject
+            {
+                ["alert_type"] = Snake.ToSnake(e.Type.ToString()), ["severity"] = Snake.ToSnake(e.Severity.ToString()), ["occurred_at"] = e.CreatedAt,
+            }, ct)
+            : Task.CompletedTask;
+
     public async Task RaiseAsync(string type, string severity, Guid? deviceId, JsonObject details, bool? signatureValid = null, CancellationToken ct = default)
     {
-        db.Set<SecurityEvent>().Add(new SecurityEvent
+        var e = new SecurityEvent
         {
             DeviceId = deviceId,
             Type = Enum.Parse<SecurityEventType>(Snake.ToPascal(type)),
@@ -27,8 +42,10 @@ internal sealed class SecurityEventService(RdcDbContext db, TimeProvider clock) 
             Details = details.ToJsonString(),
             SignatureValid = signatureValid,
             CreatedAt = clock.GetUtcNow(),
-        });
+        };
+        db.Set<SecurityEvent>().Add(e);
         await db.SaveChangesAsync(ct);
+        await ForwardAsync(erp, e, ct);
     }
 
     public Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default) =>
@@ -59,7 +76,7 @@ internal static class SecurityEndpoints
         _ => Severity.Low,
     };
 
-    private static async Task<IResult> FromAgent(HttpRequest request, DeviceContext device, RdcDbContext db, ICommandQueue commands,
+    private static async Task<IResult> FromAgent(HttpRequest request, DeviceContext device, RdcDbContext db, ICommandQueue commands, IErpOutbound erp,
         TimeProvider clock, CancellationToken ct)
     {
         var (body, error) = await SchemaGate.ReadAsync(request, ct);
@@ -82,11 +99,12 @@ internal static class SecurityEndpoints
             ["command_id"] = commandId?.ToString(), ["key_id"] = Str("key_id"), ["reason"] = Str("reason"), ["occurred_at"] = Str("occurred_at"),
         };
         var now = clock.GetUtcNow();
-        db.Set<SecurityEvent>().Add(new SecurityEvent
+        var recorded = new SecurityEvent
         {
             DeviceId = id.DeviceId, Type = type, Severity = SeverityOf(type), Source = EventSource.Agent, Details = details.ToJsonString(),
             SignatureValid = signatureValid, AgentEventId = eventId, CreatedAt = now,
-        });
+        };
+        db.Set<SecurityEvent>().Add(recorded);
         if (!signatureValid)
             db.Set<SecurityEvent>().Add(new SecurityEvent
             {
@@ -95,6 +113,7 @@ internal static class SecurityEndpoints
                 SignatureValid = false, CreatedAt = now,
             });
         await db.SaveChangesAsync(ct);
+        if (signatureValid) await SecurityEventService.ForwardAsync(erp, recorded, ct);
 
         // Only a validly signed refusal from this device ends that device's command; an unsigned claim changes nothing.
         if (signatureValid && commandId is { } cmd && CommandRejections.Contains(type))

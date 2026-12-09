@@ -11,5 +11,6 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Rdc.Platform\Rdc.Platform.csproj" />
     <ProjectReference Include="..\..\src\Rdc.Modules.Audit\Rdc.Modules.Audit.csproj" />
+    <ProjectReference Include="..\..\src\Rdc.Modules.Notices\Rdc.Modules.Notices.csproj" />
   </ItemGroup>
 </Project>

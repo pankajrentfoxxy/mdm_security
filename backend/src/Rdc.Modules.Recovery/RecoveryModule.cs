@@ -11,6 +11,8 @@ public sealed class RecoveryModule : IModule
 
     public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
         Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<IRecoveryQuery, RecoveryQuery>(services);
+
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => RecoveryEndpoints.Map(app);
 }
 
 internal sealed class RecoveryQuery(RdcDbContext db) : IRecoveryQuery
@@ -31,6 +33,7 @@ internal sealed class RecoveryCase
     public Guid OpenedBy { get; set; }
     public Guid? OwnerId { get; set; }
     public RecoveryStatus Status { get; set; } = RecoveryStatus.Open;
+    /// <summary>Free text on closing (e.g. returned, resolved with customer, written off).</summary>
     public string? Disposition { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

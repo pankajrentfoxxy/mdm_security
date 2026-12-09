@@ -37,7 +37,7 @@ public sealed class CommandValidator(IReadOnlyList<SigningKey> pinnedKeys, Guid 
     TimeProvider clock)
 {
     public static readonly IReadOnlySet<string> KnownTypes =
-        new HashSet<string>(StringComparer.Ordinal) { "session_lock", "refresh_inventory", "refresh_policy", "collect_health", "rotate_certificate" };
+        new HashSet<string>(StringComparer.Ordinal) { "session_lock", "show_notice", "refresh_inventory", "refresh_policy", "collect_health", "rotate_certificate" };
 
     /// <summary>issued_at may be at most this far in the agent's future.</summary>
     public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(5);
@@ -154,7 +154,8 @@ public sealed class CommandJournal
 }
 
 /// <summary>Outcome of executing one command. Codes: docs/api/failure-codes.md.</summary>
-public sealed record ExecutionResult(bool Executed, string ResultCode, string? Detail = null)
+/// <param name="ShownAt">show_notice only: when the notice window appeared on screen.</param>
+public sealed record ExecutionResult(bool Executed, string ResultCode, string? Detail = null, DateTimeOffset? ShownAt = null)
 {
     public static readonly ExecutionResult Ok = new(true, "ok");
     public static ExecutionResult Fail(string code, string? detail = null) => new(false, code, detail);
@@ -177,10 +178,20 @@ public static class AgentMessages
         ["command_id"] = commandId.ToString(), ["device_id"] = deviceId.ToString(), ["kind"] = "receipt", ["at"] = Time(at),
     }, sign);
 
-    public static JsonObject Result(Guid commandId, Guid deviceId, ExecutionResult r, DateTimeOffset at, Func<byte[], byte[]> sign) => Sign(new JsonObject
+    public static JsonObject Result(Guid commandId, Guid deviceId, ExecutionResult r, DateTimeOffset at, Func<byte[], byte[]> sign)
     {
-        ["command_id"] = commandId.ToString(), ["device_id"] = deviceId.ToString(), ["kind"] = "result",
-        ["outcome"] = r.Executed ? "executed" : "failed", ["result_code"] = r.ResultCode, ["detail"] = r.Detail, ["at"] = Time(at),
+        var o = new JsonObject
+        {
+            ["command_id"] = commandId.ToString(), ["device_id"] = deviceId.ToString(), ["kind"] = "result",
+            ["outcome"] = r.Executed ? "executed" : "failed", ["result_code"] = r.ResultCode, ["detail"] = r.Detail, ["at"] = Time(at),
+        };
+        if (r.ShownAt is { } shown) o["shown_at"] = Time(shown);
+        return Sign(o, sign);
+    }
+
+    public static JsonObject NoticeDismissed(Guid commandId, Guid deviceId, DateTimeOffset at, Func<byte[], byte[]> sign) => Sign(new JsonObject
+    {
+        ["command_id"] = commandId.ToString(), ["device_id"] = deviceId.ToString(), ["kind"] = "notice_dismissed", ["at"] = Time(at),
     }, sign);
 
     public static JsonObject SecurityEvent(Guid deviceId, Verdict v, DateTimeOffset at, Func<byte[], byte[]> sign) => Sign(new JsonObject

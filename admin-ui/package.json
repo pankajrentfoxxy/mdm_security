@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "gen:api": "openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts"
+    "gen:api": "openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts",
+    "test": "node --experimental-strip-types --test src/approval.test.ts"
   },
   "dependencies": {
     "@mantine/core": "^9.9.0",

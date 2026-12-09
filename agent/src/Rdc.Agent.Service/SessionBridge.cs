@@ -20,8 +20,15 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
 {
     public const string PipeName = "rdc-session-host";
     private const int WarningSeconds = 60;
-    private readonly ConcurrentDictionary<uint, NamedPipeServerStream> _hosts = new();
-    private readonly SemaphoreSlim _lockGate = new(1, 1);
+    private sealed record Host(NamedPipeServerStream Pipe, StreamWriter Writer, SemaphoreSlim WriteGate);
+    private readonly ConcurrentDictionary<uint, Host> _hosts = new();
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<JsonObject>> _pending = new();
+    private readonly SemaphoreSlim _uiGate = new(1, 1);
+    private readonly System.Threading.Channels.Channel<(Guid CommandId, DateTimeOffset At)> _dismissed =
+        System.Threading.Channels.Channel.CreateUnbounded<(Guid, DateTimeOffset)>();
+
+    /// <summary>The user closed a notice window; CommandWorker reports these, signed, to the backend.</summary>
+    public System.Threading.Channels.ChannelReader<(Guid CommandId, DateTimeOffset At)> Dismissed => _dismissed.Reader;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -33,9 +40,11 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
             {
                 await pipe.WaitForConnectionAsync(ct);
                 if (!GetNamedPipeClientSessionId(pipe.SafePipeHandle, out var session)) throw new Win32Exception();
-                if (_hosts.TryRemove(session, out var old)) await old.DisposeAsync();
-                _hosts[session] = pipe;
+                var host = new Host(pipe, new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true }, new SemaphoreSlim(1, 1));
+                if (_hosts.TryRemove(session, out var old)) await old.Pipe.DisposeAsync();
+                _hosts[session] = host;
                 LogHostConnected(log, session);
+                _ = ReadLoopAsync(session, host, ct);
             }
             catch (OperationCanceledException)
             {
@@ -49,6 +58,37 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
         }
     }
 
+    /// <summary>
+    /// Every line from the host is either the answer to a request (matched by command_id) or a dismissal report.
+    /// A host can only answer for commands the service actually sent it; anything else is ignored.
+    /// </summary>
+    private async Task ReadLoopAsync(uint session, Host host, CancellationToken ct)
+    {
+        try
+        {
+            using var reader = new StreamReader(host.Pipe, leaveOpen: true);
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                JsonObject? msg;
+                try { msg = JsonNode.Parse(line) as JsonObject; }
+                catch (System.Text.Json.JsonException) { continue; }
+                if (msg is null || !Guid.TryParse(msg["command_id"]?.GetValue<string>(), out var id)) continue;
+                if (msg["op"]?.GetValue<string>() == "dismissed")
+                {
+                    if (_shownNotices.TryRemove(id, out _)) _dismissed.Writer.TryWrite((id, DateTimeOffset.UtcNow));
+                }
+                else if (_pending.TryRemove(id, out var tcs)) tcs.TrySetResult(msg);
+            }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
+        finally
+        {
+            if (_hosts.TryGetValue(session, out var current) && current == host) _hosts.TryRemove(session, out _);
+        }
+    }
+
+    private readonly ConcurrentDictionary<Guid, byte> _shownNotices = new();
+
     private PipeSecurity Security()
     {
         var s = new PipeSecurity();
@@ -59,48 +99,78 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
         return s;
     }
 
+    /// <summary>Sends one request to the console session's host and waits for its answer. Null code = no host / no answer.</summary>
+    private async Task<(JsonObject? Answer, string? Error)> AskAsync(Guid commandId, JsonObject request, TimeSpan timeout, CancellationToken ct)
+    {
+        var session = WTSGetActiveConsoleSessionId();
+        if (session == 0xFFFFFFFF || !UserLoggedOn(session)) return (null, "user_not_logged_on");
+        if (!_hosts.TryGetValue(session, out var host) || !host.Pipe.IsConnected)
+        {
+            StartHost(session);
+            var until = DateTime.UtcNow.AddSeconds(15);
+            while ((!_hosts.TryGetValue(session, out host) || !host.Pipe.IsConnected) && DateTime.UtcNow < until) await Task.Delay(250, ct);
+            if (host is not { Pipe.IsConnected: true }) return (null, "notice_ui_unavailable");
+        }
+        var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[commandId] = tcs;
+        try
+        {
+            await host.WriteGate.WaitAsync(ct);
+            try { await host.Writer.WriteLineAsync(request.ToJsonString().AsMemory(), ct); }
+            finally { host.WriteGate.Release(); }
+            return (await tcs.Task.WaitAsync(timeout, ct), null);
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or ObjectDisposedException)
+        {
+            _hosts.TryRemove(session, out _);
+            return (null, "notice_ui_unavailable");
+        }
+        finally { _pending.TryRemove(commandId, out _); }
+    }
+
     /// <summary>Warn the console user for 60 s, then lock. Codes: docs/api/failure-codes.md.</summary>
     public async Task<ExecutionResult> LockAsync(Guid commandId, CancellationToken ct)
     {
-        await _lockGate.WaitAsync(ct);
+        await _uiGate.WaitAsync(ct);
         try
         {
-            var session = WTSGetActiveConsoleSessionId();
-            if (session == 0xFFFFFFFF || !UserLoggedOn(session)) return ExecutionResult.Fail("user_not_logged_on");
-            if (!_hosts.TryGetValue(session, out var pipe) || !pipe.IsConnected)
+            var (answer, error) = await AskAsync(commandId, new JsonObject
             {
-                StartHost(session);
-                var until = DateTime.UtcNow.AddSeconds(15);
-                while ((!_hosts.TryGetValue(session, out pipe) || !pipe.IsConnected) && DateTime.UtcNow < until) await Task.Delay(250, ct);
-                if (pipe is not { IsConnected: true }) return ExecutionResult.Fail("notice_ui_unavailable", "session host did not connect");
-            }
-            try
+                ["op"] = "lock", ["command_id"] = commandId.ToString(), ["warning_seconds"] = WarningSeconds,
+            }, TimeSpan.FromSeconds(WarningSeconds + 30), ct);
+            if (error is not null) return ExecutionResult.Fail(error);
+            return answer!["result_code"]?.GetValue<string>() switch
             {
-                using var reader = new StreamReader(pipe, leaveOpen: true);
-                await using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-                await writer.WriteLineAsync(new JsonObject
-                {
-                    ["op"] = "lock", ["command_id"] = commandId.ToString(), ["warning_seconds"] = WarningSeconds,
-                }.ToJsonString().AsMemory(), ct);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(WarningSeconds + 30));
-                var line = await reader.ReadLineAsync(timeout.Token);
-                var code = line is null ? null : JsonNode.Parse(line)?["result_code"]?.GetValue<string>();
-                return code switch
-                {
-                    "ok" => ExecutionResult.Ok,
-                    "session_already_locked" => ExecutionResult.Fail("session_already_locked"),
-                    null => ExecutionResult.Fail("notice_ui_unavailable", "session host disconnected"),
-                    _ => ExecutionResult.Fail("internal_error", "LockWorkStation failed"),
-                };
-            }
-            catch (Exception e) when (e is IOException or OperationCanceledException && !ct.IsCancellationRequested)
-            {
-                _hosts.TryRemove(session, out _);
-                return ExecutionResult.Fail("notice_ui_unavailable", e.GetType().Name);
-            }
+                "ok" => ExecutionResult.Ok,
+                "session_already_locked" => ExecutionResult.Fail("session_already_locked"),
+                _ => ExecutionResult.Fail("internal_error", "LockWorkStation failed"),
+            };
         }
-        finally { _lockGate.Release(); }
+        finally { _uiGate.Release(); }
+    }
+
+    /// <summary>
+    /// Shows the server-approved text in the branded RentFoxxy window. Succeeds once the window is on screen (shown_at);
+    /// the user closing it is reported later through <see cref="Dismissed"/>.
+    /// </summary>
+    public async Task<ExecutionResult> ShowNoticeAsync(Guid commandId, string text, string supportContact, CancellationToken ct)
+    {
+        await _uiGate.WaitAsync(ct);
+        try
+        {
+            _shownNotices[commandId] = 0;
+            var (answer, error) = await AskAsync(commandId, new JsonObject
+            {
+                ["op"] = "notice", ["command_id"] = commandId.ToString(), ["text"] = text, ["support_contact"] = supportContact,
+            }, TimeSpan.FromSeconds(30), ct);
+            if (error is not null || answer!["result_code"]?.GetValue<string>() != "ok")
+            {
+                _shownNotices.TryRemove(commandId, out _);
+                return ExecutionResult.Fail(error ?? "notice_ui_unavailable");
+            }
+            return ExecutionResult.Ok with { ShownAt = DateTimeOffset.UtcNow };
+        }
+        finally { _uiGate.Release(); }
     }
 
     private void StartHost(uint session)

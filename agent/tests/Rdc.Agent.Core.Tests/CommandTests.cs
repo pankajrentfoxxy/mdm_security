@@ -256,4 +256,28 @@ public sealed class CommandTests : IDisposable
             Assert.True(r.IsValid, $"{path}: {body}");
         }
     }
+
+    [Fact]
+    public void Notice_results_and_dismissals_are_signed_and_match_the_shared_schemas()
+    {
+        Assert.Contains("show_notice", CommandValidator.KnownTypes);
+        byte[] Sign(byte[] d) => _deviceKey.SignData(d, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var id = Guid.NewGuid();
+        var result = AgentMessages.Result(id, _device, ExecutionResult.Ok with { ShownAt = T0 }, T0.AddSeconds(1), Sign);
+        Assert.Equal("2026-12-09T10:00:00.000Z", result["shown_at"]!.GetValue<string>());
+        var dismissed = AgentMessages.NoticeDismissed(id, _device, T0.AddMinutes(2), Sign);
+        foreach (var (file, body) in new[] { ("command-result.v1.schema.json", result), ("notice-dismissed.v1.schema.json", dismissed) })
+        {
+            var schema = JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schemas", file)),
+                new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+            Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(body), new EvaluationOptions { RequireFormatValidation = true }).IsValid, file);
+            var unsigned = body.DeepClone().AsObject();
+            var sig = Convert.FromBase64String(unsigned["signature"]!.GetValue<string>());
+            unsigned.Remove("signature");
+            Assert.True(_deviceKey.VerifyData(Encoding.UTF8.GetBytes(Jcs.Canonicalize(unsigned.ToJsonString())), sig, HashAlgorithmName.SHA256,
+                DSASignatureFormat.Rfc3279DerSequence));
+        }
+        // A result without shown_at keeps its old shape (lock, refresh, …).
+        Assert.False(AgentMessages.Result(id, _device, ExecutionResult.Ok, T0, Sign).ContainsKey("shown_at"));
+    }
 }

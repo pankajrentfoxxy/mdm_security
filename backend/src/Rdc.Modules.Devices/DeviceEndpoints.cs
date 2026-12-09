@@ -16,7 +16,11 @@ namespace Rdc.Modules.Devices;
 
 internal static class DeviceEndpoints
 {
-    private const string TestNoticeDeferred = "not_available_until_phase_3";
+    /// <summary>QC "test notice OK": ok once the device signed an executed ack for a QC test notice sent after its current enrollment.</summary>
+    private static string TestNotice(EnrollmentSummary? e, (string State, DateTimeOffset RequestedAt)? n) =>
+        n is not { } q || e is null || q.RequestedAt < e.EnrolledAt ? "not_sent"
+        : q.State == "executed" ? "ok"
+        : q.State is "failed" or "expired" or "rejected" or "cancelled" ? "failed" : "pending";
 
     public static void Map(IEndpointRouteBuilder app)
     {
@@ -129,7 +133,7 @@ internal static class DeviceEndpoints
         return TypedResults.Ok(new Page<DeviceListItemDto>(items, rows.Count > limit ? items[^1].Id.ToString() : null));
     }
 
-    private static async Task<IResult> Detail(Guid id, RdcDbContext db, IDeviceIdentityService identities, ITelemetryQuery telemetry,
+    private static async Task<IResult> Detail(Guid id, RdcDbContext db, IDeviceIdentityService identities, ITelemetryQuery telemetry, ICommandQueue commands,
         ISecurityEvents security, ICustomerDirectory customers, IOptions<OsSupportOptions> os, TimeProvider clock, CancellationToken ct)
     {
         var d = await db.Set<Device>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -138,7 +142,7 @@ internal static class DeviceEndpoints
         var enrollment = (await identities.GetCurrentAsync([id], ct)).GetValueOrDefault(id);
         var hb = (await telemetry.LatestHeartbeatsAsync([id], ct)).GetValueOrDefault(id);
         var inv = await telemetry.LatestInventoryAsync(id, ct);
-        var qc = Qc(d, enrollment);
+        var qc = Qc(d, enrollment, await commands.QcNoticesAsync([id], ct));
 
         return TypedResults.Ok(new DeviceDetailDto(d.Id, d.RentfoxxyAssetId, d.SerialNumber, d.Manufacturer, d.Model,
             hw is null ? null : new HardwareRevisionDto(hw.Id, hw.Manufacturer, hw.Model, hw.TpmVersion, hw.BiosVendor),
@@ -185,7 +189,7 @@ internal static class DeviceEndpoints
             terms.CustomerName, terms.LockAllowed, terms.NoticesAllowed, terms.ManagementModel, a.DispatchedAt));
     }
 
-    private static async Task<IResult> FleetSummary(RdcDbContext db, ISecurityEvents security, IPolicyQuery policies, ITelemetryQuery telemetry,
+    private static async Task<IResult> FleetSummary(RdcDbContext db, ISecurityEvents security, IPolicyQuery policies, ITelemetryQuery telemetry, ICustomerDirectory customers,
         ICommandQueue commands, IRecoveryQuery recovery, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -201,13 +205,13 @@ internal static class DeviceEndpoints
             byPresence.GetValueOrDefault(Presence.Stale), byPresence.GetValueOrDefault(Presence.Offline), byPresence.GetValueOrDefault(Presence.NeverSeen),
             await security.CountOpenAsync(null, ct), epoch, epoch == 0 ? 0 : await telemetry.CountOnPolicyAsync(epoch, ct),
             await recovery.CountOpenAsync(ct), dispatched, dispatchedEnrolled, Pct(dispatchedEnrolled, dispatched), stats.Total, stats.Failed,
-            Pct(stats.Failed, stats.Total), stats.ReceiptP50Seconds, stats.ReceiptP95Seconds, now));
+            Pct(stats.Failed, stats.Total), stats.ReceiptP50Seconds, stats.ReceiptP95Seconds, await customers.CountOpenOverdueAsync(ct), now));
     }
 
-    private static QcStatusDto Qc(Device d, EnrollmentSummary? e) => new(
+    private static QcStatusDto Qc(Device d, EnrollmentSummary? e, IReadOnlyDictionary<Guid, (string State, DateTimeOffset RequestedAt)> notices) => new(
         CertificateOk: e is not null && e.Status == "active",
         HeartbeatOk: e is not null && d.LastSeenAt >= e.EnrolledAt,
-        TestNotice: TestNoticeDeferred, d.QcPassedAt, d.QcSignedOffBy);
+        TestNotice: TestNotice(e, notices.TryGetValue(d.Id, out var n) ? n : null), d.QcPassedAt, d.QcSignedOffBy);
 
     private static async Task<IResult> Heartbeats(Guid id, ITelemetryQuery telemetry, IOptions<HeartbeatOptions> hb, TimeProvider clock,
         CancellationToken ct, [FromQuery(Name = "hours")] int hours = 24)
@@ -223,7 +227,7 @@ internal static class DeviceEndpoints
     }
 
     private static async Task<IResult> QcSignOff(Guid id, QcSignOffRequest req, RdcDbContext db, IDeviceIdentityService identities,
-        IAuditLog audit, ActorContext actor, TimeProvider clock, CancellationToken ct)
+        ICommandQueue commands, IAuditLog audit, IErpOutbound erp, ActorContext actor, TimeProvider clock, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Notes) || req.Notes.Trim().Length < 10)
             return Problems.Of(400, "reason_required", "QC notes of at least 10 characters are required.");
@@ -232,9 +236,10 @@ internal static class DeviceEndpoints
         if (d is null) return Problems.Of(404, "device_not_found");
         if (d.LifecycleState != LifecycleState.Provisioning)
             return Problems.Of(409, "device_not_provisioning", $"Device is {Snake.ToSnake(d.LifecycleState.ToString())}.");
-        var qc = Qc(d, (await identities.GetCurrentAsync([id], ct)).GetValueOrDefault(id));
+        var qc = Qc(d, (await identities.GetCurrentAsync([id], ct)).GetValueOrDefault(id), await commands.QcNoticesAsync([id], ct));
         if (!qc.CertificateOk) return Problems.Of(409, "qc_certificate_missing", "The device has no active certificate yet.");
         if (!qc.HeartbeatOk) return Problems.Of(409, "qc_heartbeat_missing", "No heartbeat received since enrollment.");
+        if (qc.TestNotice != "ok") return Problems.Of(409, "qc_test_notice_missing", $"The QC test notice is {qc.TestNotice}; send it and wait for the device's signed ack.");
 
         d.LifecycleState = LifecycleState.QcPassed;
         d.QcPassedAt = clock.GetUtcNow();
@@ -242,23 +247,25 @@ internal static class DeviceEndpoints
         d.QcNotes = req.Notes.Trim();
         await db.SaveChangesAsync(ct);
         await audit.AppendAsync(new AuditEntry("device.qc_passed", "device", id.ToString(),
-            After: new JsonObject { ["certificate_ok"] = true, ["heartbeat_ok"] = true, ["test_notice"] = TestNoticeDeferred },
+            After: new JsonObject { ["certificate_ok"] = true, ["heartbeat_ok"] = true, ["test_notice"] = "ok" },
             Reason: d.QcNotes), ct);
+        await erp.EmitAsync("device.qc_passed", id, new JsonObject { ["asset_id"] = d.RentfoxxyAssetId, ["qc_passed_at"] = d.QcPassedAt }, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Ok(qc with { SignedOffAt = d.QcPassedAt, SignedOffBy = d.QcSignedOffBy });
     }
 
-    private static async Task<IResult> QcQueue(RdcDbContext db, IDeviceIdentityService identities, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> QcQueue(RdcDbContext db, IDeviceIdentityService identities, ICommandQueue commands, TimeProvider clock, CancellationToken ct)
     {
         var startOfDay = new DateTimeOffset(clock.GetUtcNow().UtcDateTime.Date, TimeSpan.Zero);
         var rows = await db.Set<Device>().AsNoTracking()
             .Where(d => d.LifecycleState == LifecycleState.Provisioning || (d.LifecycleState == LifecycleState.QcPassed && d.QcPassedAt >= startOfDay))
             .OrderBy(d => d.Id).Take(500).ToListAsync(ct);
         var enrollments = await identities.GetCurrentAsync(rows.Select(r => r.Id).ToList(), ct);
+        var notices = await commands.QcNoticesAsync(rows.Select(r => r.Id).ToList(), ct);
         return TypedResults.Ok(rows.Select(d =>
         {
             var e = enrollments.GetValueOrDefault(d.Id);
-            var qc = Qc(d, e);
+            var qc = Qc(d, e, notices);
             return new QcQueueItemDto(d.Id, d.RentfoxxyAssetId, d.SerialNumber, d.Model, Snake.ToSnake(d.LifecycleState.ToString()),
                 qc.CertificateOk, qc.HeartbeatOk, qc.TestNotice, e?.KeyProtection, e?.EnrolledAt, d.LastSeenAt, d.QcPassedAt);
         }).ToList());

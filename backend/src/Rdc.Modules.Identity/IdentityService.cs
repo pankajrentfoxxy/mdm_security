@@ -26,6 +26,7 @@ public sealed class IdentityService(RdcDbContext db, IAuditLog audit, ActorConte
         actor.Id = user.Id.ToString();
         actor.UserId = user.Id;
         actor.AuthTime = c.AuthTime;
+        actor.BreakGlass = user.IsBreakGlass; // set before any audit row below, so every row under the account is flagged
 
         if (user.LastAuthAt is null || c.AuthTime > user.LastAuthAt)
         {
@@ -42,13 +43,16 @@ public sealed class IdentityService(RdcDbContext db, IAuditLog audit, ActorConte
         }
 
         var now = clock.GetUtcNow();
-        var roles = user.Status == UserStatus.Disabled
+        // A sealed account has no roles unless a two-admin activation is live (it expires on its own after 4 hours).
+        var sealedNow = user.IsBreakGlass && !await db.Set<BreakGlassActivation>().AnyAsync(a => a.UserId == user.Id
+            && a.Status == ActivationStatus.Active && a.ExpiresAt > now, ct);
+        var roles = user.Status == UserStatus.Disabled || sealedNow
             ? []
             : (await db.Set<RoleAssignment>().AsNoTracking().Where(r => r.UserId == user.Id && r.RevokedAt == null).ToListAsync(ct))
                 .Where(r => r.IsActive(now)).Select(r => r.Role).Distinct().ToList();
         actor.Roles = roles;
         actor.BreakGlass = user.IsBreakGlass;
-        return new ResolvedUser(user.Id, user.Status == UserStatus.Disabled, user.IsBreakGlass, roles);
+        return new ResolvedUser(user.Id, user.Status == UserStatus.Disabled || sealedNow, user.IsBreakGlass, roles);
     }
 
     private async Task<User> ProvisionAsync(IdpClaims c, CancellationToken ct)

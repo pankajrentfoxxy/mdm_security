@@ -30,7 +30,7 @@ internal static class CommandsRegistration
 }
 
 /// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused; wipe is never available (ADR-0006).</summary>
-internal sealed record CommandSpec(string Type, Sensitivity Sensitivity, int ApprovalsRequired, Permission RequestPermission, TimeSpan DefaultExpiry,
+internal sealed record CommandSpec(string Type, Sensitivity Sensitivity, Permission RequestPermission, TimeSpan DefaultExpiry,
     TimeSpan MaxExpiry);
 
 internal static class Catalogue
@@ -40,18 +40,16 @@ internal static class Catalogue
     public static readonly IReadOnlyDictionary<string, CommandSpec> Types = new[]
     {
         // A4: a lock not delivered within 24 h expires.
-        new CommandSpec("session_lock", Sensitivity.Sensitive, 1, Permission.CommandRequestSensitive, Day, Day),
-        new CommandSpec("refresh_inventory", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
-        new CommandSpec("refresh_policy", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
-        new CommandSpec("collect_health", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
-        new CommandSpec("rotate_certificate", Sensitivity.Standard, 0, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("session_lock", Sensitivity.Sensitive, Permission.CommandRequestSensitive, Day, Day),
+        // A4: notices expire after 7 days. Sensitivity follows the template: payment notices need 1 approver, administrative none.
+        new CommandSpec("show_notice", Sensitivity.Standard, Permission.CommandRequestSensitive, 7 * Day, 7 * Day),
+        new CommandSpec("refresh_inventory", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("refresh_policy", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("collect_health", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
+        new CommandSpec("rotate_certificate", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
     }.ToDictionary(x => x.Type);
 
-    /// <summary>Known but not deliverable in this build.</summary>
-    public static readonly IReadOnlyDictionary<string, string> NotAvailable = new Dictionary<string, string>
-    {
-        ["show_notice"] = "Notices arrive with templates in Phase 3.",
-    };
+    public static int ApprovalsRequired(Sensitivity s) => s == Sensitivity.Sensitive ? 1 : 0;
 
     public static bool IsWipe(string type) => type.StartsWith("wipe", StringComparison.Ordinal);
 }
@@ -180,6 +178,20 @@ internal sealed class CommandSignals : IBusSubscriber
 
 internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, TimeProvider clock) : ICommandQueue
 {
+    private sealed record QcRow(Guid DeviceId, string State, DateTimeOffset CreatedAt);
+
+    public async Task<IReadOnlyDictionary<Guid, (string State, DateTimeOffset RequestedAt)>> QcNoticesAsync(IReadOnlyCollection<Guid> deviceIds,
+        CancellationToken ct = default)
+    {
+        var ids = deviceIds.ToArray();
+        var rows = await db.Database.SqlQuery<QcRow>($"""
+            SELECT DISTINCT ON (device_id) device_id, state, created_at FROM commands
+            WHERE device_id = ANY({ids}) AND type = 'show_notice' AND payload->>'category' = 'qc_test'
+            ORDER BY device_id, created_at DESC
+            """).ToListAsync(ct);
+        return rows.ToDictionary(r => r.DeviceId, r => (r.State, r.CreatedAt));
+    }
+
     public Task<bool> HasPendingAsync(Guid deviceId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();

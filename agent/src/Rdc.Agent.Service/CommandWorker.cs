@@ -36,6 +36,7 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                 // Keep polling with this certificate until it changes (renewal) or something fails.
                 while (!ct.IsCancellationRequested && AgentState.Load(settings.StatePath)?.CertThumbprint == state.CertThumbprint)
                 {
+                    await ReportDismissalsAsync(api, state.DeviceId, key, ct);
                     var envelopes = await api.PollCommandsAsync(PollWaitSeconds, ct);
                     foreach (var v in await processor.ProcessAsync(envelopes, AgentState.Load(settings.StatePath)?.PolicyVersion, ct))
                         if (v.Accepted) LogExecuted(log, v.Command!.Type, v.Command.CommandId);
@@ -59,6 +60,12 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
         {
             case "session_lock":
                 return await session.LockAsync(c.CommandId, ct);
+            case "show_notice":
+                // Only text the backend signed: an approved template rendered server-side (RDC-006).
+                if (c.Payload["text"]?.GetValue<string>() is not { Length: > 0 and <= 1000 } text
+                    || c.Payload["support_contact"]?.GetValue<string>() is not { Length: > 0 and <= 200 } support)
+                    return ExecutionResult.Fail("invalid_payload");
+                return await session.ShowNoticeAsync(c.CommandId, text, support, ct);
             case "refresh_inventory":
                 await api.InventoryAsync(Collectors.Inventory(), ct);
                 return ExecutionResult.Ok;
@@ -72,6 +79,20 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                 return ExecutionResult.Ok;
             default:
                 return ExecutionResult.Fail("policy_denied_on_device", c.Type); // unreachable: the validator refuses unknown types
+        }
+    }
+
+    private readonly List<(Guid CommandId, DateTimeOffset At)> _unsent = [];
+
+    /// <summary>Signed dismissal reports; kept and retried while offline.</summary>
+    private async Task ReportDismissalsAsync(RdcClient api, Guid deviceId, ECDsa key, CancellationToken ct)
+    {
+        while (session.Dismissed.TryRead(out var d)) _unsent.Add(d);
+        foreach (var d in _unsent.ToList())
+        {
+            await api.NoticeDismissedAsync(d.CommandId, AgentMessages.NoticeDismissed(d.CommandId, deviceId, d.At,
+                data => key.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)), ct);
+            _unsent.Remove(d);
         }
     }
 

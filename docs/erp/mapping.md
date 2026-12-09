@@ -1,19 +1,49 @@
 # RentFoxxy CRM ↔ RDC entity mapping
 
-**Status: BLOCKED — the RentFoxxy CRM repository was not provided.**
+Status: **mapped (Phase 3)** from the CRM repository's schema and code. Nothing in the CRM was run or changed, and no data values were read. Paths are relative to the CRM's `backend/`.
 
-The build prompt requires reading the real CRM schema (assets, customers, contracts, dispatch, returns, overdue/finance cases) before writing this mapping and the CRM-side module. Guessing table names would violate "never invent facts".
+The CRM uses PostgreSQL through raw `pg` (`client.query('BEGIN')` transactions); Prisma's `schema.prisma` describes the tables but is barely used at runtime. The CRM has **no** outbox, webhook or event table, and **no** customer disclosure/notice/lock flags.
 
-## What RDC expects (from the build prompt), to be mapped onto real CRM tables
+## Entities
 
-| RDC entity / event | RDC fields needed | CRM table/columns | Notes |
+| RDC | CRM source | Mapping | Notes |
 |---|---|---|---|
-| Device (`asset.registered/updated`) | asset ID, serial, manufacturer, model | ? | Serial normalised upper-case, trimmed |
-| Customer (`customer.upserted`) | ERP customer ID, name, support contact, (flags if held) | ? | Flags default false in RDC |
-| RentalContract (`contract.upserted`) | ERP contract ID, customer, status, start/end | ? | |
-| Assignment (`device.dispatched`) | asset, contract, customer, dispatched_at | ? | Rejected if device not QC-passed or assigned elsewhere |
-| Return (`device.returned`) | asset, returned_at | ? | Opens return checklist |
-| Overdue case (`contract.overdue_case_*`) | contract, case ref, status | ? | Reference only — never triggers commands |
+| Device `asset_id` | `vendor_serial_numbers` | `COALESCE(inventory_asset_code, extra->>'ttspl_id')` (format `TTSPL0001`) | Same expression the CRM uses (`services/inventoryStateMachine.js`). Rows with `deleted_at` are ignored. |
+| Device `serial_number` | `vendor_serial_numbers.serial_number` | trimmed; RDC normalises upper-case | Must equal the BIOS serial seen at enrollment. |
+| Device manufacturer / model | `extra->>'brand'`, `COALESCE(extra->>'model', extra->>'model_name')` | `unknown` if empty | Free text in the CRM. |
+| Customer `erp_customer_id`, name | `customers.customer_id`, `COALESCE(company_name, name)` | id sent as a string | **Consent flags are not sent**: the CRM does not hold them. RDC keeps them default-deny and Security Approvers set them (D4). |
+| RentalContract `erp_contract_id` | `sales_order_lines.sales_order_number` | The CRM has **no contract table**. The sales order behind the delivery challan is the rental agreement. | Status `active` when sent at delivery. Start/end dates are not sent (rent dates live on transitions, not on the order). |
+| Assignment (dispatch) | `vendor_serial_numbers.current_dc_number` → `delivery_challan_lines.dc_number` → `sales_order_number`; `current_customer_id`; `dispatched_at` | | |
+| Return | `vendor_serial_numbers.returned_at` | | |
+| On rental (reconciliation) | `inventory_status IN ('rented', 'on_demo')` | | `in_transit` is ambiguous (outbound delivery or a repair pickup with the customer keeping the asset), so it is not counted as either. |
+| Overdue case | **none** | — | Overdue is computed on the fly from `customer_invoices` (`notifyOverdueInvoices`); nothing writes an overdue case. See open questions. |
 
-## To unblock
-Provide the CRM repository (read-only) or a schema dump (`pg_dump --schema-only`) plus the routes that change assets, dispatch, returns and finance cases.
+## When events are produced
+
+All CRM status changes go through `transitionAsset(db, {...})` in `services/inventoryStateMachine.js`. Its allowed transitions (lines 41–52) give:
+
+| CRM transition | RDC events (same transaction) |
+|---|---|
+| `in_transit → rented`, `in_transit → on_demo` | `customer.upserted`, `contract.upserted` (active), `asset.registered`, `device.dispatched` |
+| `rented → returned`, `on_demo → returned`, `in_transit → returned`, `sold → returned` | `device.returned` |
+| `on_demo → rented` | none (still with the same customer; see open questions) |
+| `rented → in_transit` (repair pickup, customer kept), `sold`, `in_repair`, `qc_failed`, `scrapped`, `reserved`, `in_stock` | none |
+
+Assets that are never dispatched reach RDC through the backfill (`asset.registered`) or are registered in RDC by IT Support; reconciliation reports any that are missing (`missing_in_rdc`).
+
+## Hook (one line in the CRM, no business logic changed)
+
+In `services/inventoryStateMachine.js`, just before `return { ok: true, from, to: toStatus, ttspl_id: serial.ttspl_id };` (currently line 182), on the same `client` and therefore inside the caller's transaction:
+
+```js
+await require('@rentfoxxy/rdc-crm-module').onAssetTransition(client, { serialId, from, to: toStatus });
+```
+
+If the business change rolls back, so do the RDC events. See `erp-adapter/crm-module/README.md` for the router and worker wiring.
+
+## Open questions for RentFoxxy
+
+1. **Overdue cases.** The CRM has no overdue-case record, so `contract.overdue_case_*` is never sent. `onOverdueCase()` is provided but unwired. Should one exist, and what is its reference? (RDC stores the reference only and never acts on it.)
+2. **Demo → rental.** `on_demo → rented` may move to a different sales order. Should RDC close the demo assignment and open the rental one? Today it keeps the demo contract until reconciliation flags `contract_differs`.
+3. **Sold devices.** Should `in_transit → sold` take the device out of RDC management (decommission, Phase 4)?
+4. **Contract dates/status.** Should `contract.upserted` carry rent start/end dates, and which CRM event closes a contract?

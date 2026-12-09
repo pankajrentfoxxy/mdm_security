@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 
 namespace Rdc.Platform.Security;
 
@@ -11,7 +12,7 @@ public sealed record RequireStepUpMetadata;
 /// <summary>Agent endpoint: device mTLS (Phase 1). Never reachable with a user token.</summary>
 public sealed record AgentEndpointMetadata(bool EnrollmentToken = false);
 
-/// <summary>ERP webhook: HMAC-signed (Phase 3).</summary>
+/// <summary>ERP webhook: HMAC-signed (<see cref="ErpSignature"/>). Never reachable with a user token or device certificate.</summary>
 public sealed record ErpEndpointMetadata;
 
 /// <summary>Unauthenticated (health probes only).</summary>
@@ -32,7 +33,7 @@ public static class EndpointAccess
         b.WithMetadata(new AgentEndpointMetadata(enrollmentToken));
 
     public static TBuilder ErpEndpoint<TBuilder>(this TBuilder b) where TBuilder : IEndpointConventionBuilder =>
-        b.WithMetadata(new ErpEndpointMetadata());
+        b.WithMetadata(new ErpEndpointMetadata()).AddEndpointFilter(ErpSignature.FilterAsync);
 
     public static TBuilder PublicEndpoint<TBuilder>(this TBuilder b) where TBuilder : IEndpointConventionBuilder =>
         b.WithMetadata(new PublicEndpointMetadata());

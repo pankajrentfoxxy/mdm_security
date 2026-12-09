@@ -221,6 +221,14 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
     onSuccess: (t) => { setToken(t); void qc.invalidateQueries({ queryKey: ['qc-queue'] }); void qc.invalidateQueries({ queryKey: ['devices'] }); },
   });
   const ok = (v: boolean) => <Badge color={v ? 'green' : 'gray'} variant="light">{v ? 'OK' : 'Waiting'}</Badge>;
+  const sendNotice = useMutation({
+    mutationFn: async (id: string) => (await api.POST('/v1/devices/{id}/qc/test-notice', { params: { path: { id } } })).data!,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['qc-queue'] }),
+  });
+  const NOTICE: Record<string, { color: string; text: string }> = {
+    ok: { color: 'green', text: 'OK (signed ack)' }, pending: { color: 'blue', text: 'Sent, waiting' },
+    failed: { color: 'red', text: 'Failed — send again' }, not_sent: { color: 'gray', text: 'Not sent' },
+  };
 
   return (
     <Stack>
@@ -245,6 +253,8 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
         </Paper>
       )}
       {queue.error && <ErrorBox error={queue.error} />}
+      {sendNotice.error && <ErrorBox error={sendNotice.error} />}
+      <Text size="sm" c="dimmed">The test notice shows a fixed RentFoxxy message on the laptop; close it there. QC needs certificate, heartbeat and test notice OK.</Text>
       <Table striped>
         <Table.Thead>
           <Table.Tr>
@@ -259,11 +269,18 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
               <Table.Td>{d.serial_number}</Table.Td>
               <Table.Td>{ok(d.certificate_ok)}</Table.Td>
               <Table.Td>{ok(d.heartbeat_ok)}</Table.Td>
-              <Table.Td><Badge color="gray" variant="outline" title="Customer notices arrive in Phase 3">Phase 3</Badge></Table.Td>
+              <Table.Td>
+                <Group gap={4}>
+                  <Badge color={NOTICE[d.test_notice]?.color ?? 'gray'} variant="light">{NOTICE[d.test_notice]?.text ?? d.test_notice}</Badge>
+                  {!d.qc_passed_at && d.certificate_ok && d.heartbeat_ok && d.test_notice !== 'ok' && d.test_notice !== 'pending' && (
+                    <Button size="compact-xs" variant="light" onClick={() => sendNotice.mutate(d.device_id)} loading={sendNotice.isPending}>Send test notice</Button>
+                  )}
+                </Group>
+              </Table.Td>
               <Table.Td>{d.key_protection === 'tpm' ? 'TPM' : d.key_protection ? 'Software' : '—'}</Table.Td>
               <Table.Td>
                 {d.qc_passed_at ? <Badge color="green">QC passed {formatIst(d.qc_passed_at)}</Badge>
-                  : <Button size="xs" disabled={!d.certificate_ok || !d.heartbeat_ok} onClick={() => setSigning(d)}>Sign off QC</Button>}
+                  : <Button size="xs" disabled={!d.certificate_ok || !d.heartbeat_ok || d.test_notice !== 'ok'} onClick={() => setSigning(d)}>Sign off QC</Button>}
               </Table.Td>
             </Table.Tr>
           ))}

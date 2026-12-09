@@ -42,4 +42,29 @@ Command execution failure codes (`user_not_logged_on`, `session_already_locked`,
 | 409 | `policy_not_draft` / `policy_not_published` | Policy state conflict |
 | 409 | `device_not_ready` / `contract_not_active` / `customer_exists` / `contract_exists` / `manual_entry_disabled` | Dispatch and interim CRM entry |
 | 422 | `policy_denied` | The command failed the policy check. It is recorded as REJECTED; `detail` names the reason (see failure-codes.md) |
-| 501 | `not_supported` | Wipe (never in the MVP) or `show_notice` (Phase 3) |
+| 501 | `not_supported` | Wipe (never in the MVP) |
+
+## Added in Phase 3
+
+| HTTP | code | Meaning |
+|---|---|---|
+| 400 | `invalid_payload` | `show_notice` payload must be exactly `{template_id}`: text is never accepted from the requester |
+| 400 | `invalid_template` | Template name/body invalid, unknown placeholder, or body over 1,000 characters |
+| 400 | `invalid_direction` / `invalid_status` / `invalid_format` / `invalid_note` / `invalid_case_ref` | Bad filter or input on ERP Sync, Recovery or Audit export |
+| 400 | `disposition_required` | Closing a recovery case needs a disposition |
+| 400 | `roles_required` | Break-glass request without roles |
+| 401 | `invalid_signature` | ERP call: missing/bad `RDC-Signature`, or `RDC-Timestamp` more than 5 minutes off |
+| 403 | `self_publish` | The template author cannot publish their own template |
+| 403 | `same_admin` / `self_activation` | Break-glass must be approved by a different admin, and not for oneself |
+| 403 | `self_status` | Cannot disable or enable your own account |
+| 404 | `template_not_found` / `case_not_found` / `message_not_found` / `mismatch_not_found` / `activation_not_found` | Not found |
+| 409 | `template_not_draft` / `template_not_published` | Template state conflict |
+| 409 | `case_closed` | Notes and status changes on a closed recovery case |
+| 409 | `not_dead_lettered` / `mismatch_not_open` | Replay only dead letters; review only open mismatches |
+| 409 | `break_glass_account` / `not_break_glass` / `activation_exists` / `not_pending` | Break-glass state: roles on sealed accounts come only through an approved activation |
+| 409 | `qc_test_notice_missing` | QC sign-off before the test notice was shown and acknowledged by the device |
+| 413 | `export_too_large` | Audit export over 50,000 rows: narrow the filters |
+| 413 | `payload_too_large` | ERP event body over 256 KB |
+| 503 | `erp_not_configured` | No `Erp:InboundSecrets` configured: ERP events are refused (fail closed) |
+
+ERP event processing outcomes (`erp_event_inbox.last_error`, shown on the ERP Sync screen): `customer_not_found`, `contract_not_found` (retried: usually arrives out of order), `serial_conflict`, `already_assigned`, `invalid_lifecycle`, `device_not_found` (dead-lettered after the retry limit or at once if permanent).

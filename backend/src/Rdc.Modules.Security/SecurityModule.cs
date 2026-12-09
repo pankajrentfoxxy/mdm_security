@@ -20,6 +20,8 @@ internal enum SecurityEventType
     WrongDeviceRejected, ExpiredRejected, ClockSkew, UnenrolledTelemetry, UpdateFailed,
     /// <summary>Phase 2 additions (ADR-0010): the agent refused an unknown command type / a command signed for an older policy.</summary>
     UnknownTypeRejected, StalePolicyRejected,
+    /// <summary>Phase 3: a sealed break-glass account was enabled by two Platform Admins (alert for Security Approvers).</summary>
+    BreakGlassEnabled,
 }
 
 internal enum Severity { Low, Medium, High, Critical }

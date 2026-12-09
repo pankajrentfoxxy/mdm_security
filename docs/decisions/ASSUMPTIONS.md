@@ -72,3 +72,23 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | P2-9 | Wake-up via RabbitMQ topic exchange `rdc.events`; long-polls re-read the DB, so broker loss degrades latency (≤ 30 s), not correctness. | Low. |
 | P2-10 | Agent long-poll holds 25 s (HttpClient timeout 40 s); server caps `wait` at 30 s. | Low. |
 | P2-11 | A crash mid-execution is not retried (at-most-once); the command expires with `no_result_before_expiry`. | Low. |
+
+## Assumptions introduced in Phase 3
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| P3-1 | The CRM has no contract table; the **sales order** (`sales_order_number`) behind the delivery challan is the RDC rental contract (docs/erp/mapping.md). | Medium: re-key contracts. |
+| P3-2 | "On rental" = CRM `rented` or `on_demo`. Dispatch is sent on `in_transit → rented/on_demo`; return on `* → returned`. `on_demo → rented` sends nothing (open question). | Medium. |
+| P3-3 | The CRM has no overdue-case record, so no overdue events are sent today. RDC stores overdue references only and never acts on them. | Low: the emitter is ready. |
+| P3-4 | Consent flags are not in the CRM; they stay in RDC, default deny, set by Security Approvers with step-up. | Low. |
+| P3-5 | HMAC-SHA256 webhooks, ±5 min, rotation by several secrets, separate secret per direction (ADR-0013). | Low. |
+| P3-6 | Inbox retries 5× (30 s × 2ⁿ, cap 1 h) then dead-letters; outbox 10×; 4xx except 408/429 dead-letters at once. | Low: config. |
+| P3-7 | Reconciliation every 60 min, read-only, never auto-corrects. | Low. |
+| P3-8 | Presence events to the CRM: at most one per device per 15 min; an undelivered one is replaced by the newer state. | Low. |
+| P3-9 | Notice placeholders: `{asset_id}` `{customer_name}` `{contract_id}` `{support_contact}`; ≤ 1,000 chars; notices expire after 7 days; payment notices need one independent approver, administrative none. | Medium: product decision. |
+| P3-10 | Support contact = customer's `support_contact`, else `Notices:DefaultSupportContact`. | Low. |
+| P3-11 | QC test notice is fixed RDC text; QC sign-off requires its signed result (replaces P1-5's "Phase 3" placeholder). | Low. |
+| P3-12 | Break-glass: sealed IdP accounts listed in config, two-admin activation, 4 h, critical security event (ADR-0014). | Medium. |
+| P3-13 | Audit export ≤ 50,000 rows, step-up and reason, logged with filters, row count, SHA-256 and seq range before the file is returned. CSV cells starting `= + - @` are prefixed with `'`. | Low. |
+| P3-14 | Recovery cases are records only: opening, noting or closing one never sends anything to a device. Notes are append-only. | Low. |
+

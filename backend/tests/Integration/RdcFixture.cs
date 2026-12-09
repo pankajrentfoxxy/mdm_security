@@ -27,6 +27,9 @@ public sealed class RdcFixture : IAsyncLifetime
     public const string Issuer = "https://test-idp.rdc.local";
     public const string CertHeader = "X-Client-Cert";
     public const string GatewaySecret = "test-gateway-secret";
+    public const string ErpInboundSecret = "test-erp-inbound-secret-0123456789abcdef";
+    public const string ErpOutboundSecret = "test-erp-outbound-secret-0123456789abcdef";
+    public const string CrmBaseUrl = "https://crm.test/api/rdc";
     private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "test" };
 
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16")
@@ -39,6 +42,8 @@ public sealed class RdcFixture : IAsyncLifetime
     public string OwnerCs { get; private set; } = "";
     public string SuperCs { get; private set; } = "";
     public InMemoryObjectStore Store { get; } = new();
+    /// <summary>Stands in for the CRM module (outbox deliveries, reconciliation reads).</summary>
+    public StubCrm Crm { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -65,9 +70,13 @@ public sealed class RdcFixture : IAsyncLifetime
             // TestServer has no TLS, so agent tests present the client cert the way a gateway forwards it (ADR-0008).
             w.UseSetting("AgentAuth:ForwardedCertHeader", CertHeader);
             w.UseSetting("AgentAuth:GatewaySecret", GatewaySecret);
+            w.UseSetting("Erp:InboundSecrets:0", ErpInboundSecret);
+            w.UseSetting("Erp:OutboundSecret", ErpOutboundSecret);
+            w.UseSetting("Erp:CrmBaseUrl", CrmBaseUrl);
             w.ConfigureServices(s =>
             {
                 s.AddSingleton<IObjectStore>(Store);
+                s.AddHttpClient("crm").ConfigurePrimaryHttpMessageHandler(() => Crm);
                 s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
                 {
                     o.Authority = null;
@@ -165,5 +174,26 @@ public sealed class InMemoryObjectStore : IObjectStore
         // WORM semantics: an object can be written once.
         if (!Objects.TryAdd(key, content)) throw new InvalidOperationException($"object {key} already exists (immutable)");
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>Records requests to the CRM and answers them: 200 for events, the configured items for reconciliation.</summary>
+public sealed class StubCrm : HttpMessageHandler
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(HttpRequestMessage Request, byte[] Body)> Received { get; } = new();
+    public System.Net.HttpStatusCode EventStatus { get; set; } = System.Net.HttpStatusCode.OK;
+    public System.Text.Json.Nodes.JsonArray ReconcileItems { get; set; } = [];
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
+        Received.Enqueue((request, body));
+        if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.EndsWith("/reconcile/assets", StringComparison.Ordinal))
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(new System.Text.Json.Nodes.JsonObject { ["items"] = ReconcileItems.DeepClone(), ["next_cursor"] = null }.ToJsonString(),
+                    System.Text.Encoding.UTF8, "application/json"),
+            };
+        return new HttpResponseMessage(EventStatus);
     }
 }

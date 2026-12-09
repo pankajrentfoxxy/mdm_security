@@ -1,0 +1,24 @@
+{
+  "name": "@rentfoxxy/rdc-crm-module",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Drop-in module for the RentFoxxy CRM: transactional outbox of CRM events to RDC, signed delivery, read-only reconciliation endpoint, inbound RDC events. Changes no CRM business logic.",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsc -p tsconfig.json && node --test dist/test/module.test.js"
+  },
+  "peerDependencies": {
+    "express": "^4.18.2",
+    "pg": "^8.11.3"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.10",
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "typescript": "^5.7.2"
+  }
+}

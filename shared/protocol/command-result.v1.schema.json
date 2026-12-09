@@ -5,15 +5,65 @@
   "description": "Stable failure codes: docs/api/failure-codes.md. signature = device key over JCS of every other field.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["command_id", "device_id", "kind", "outcome", "result_code", "at", "signature"],
+  "required": [
+    "command_id",
+    "device_id",
+    "kind",
+    "outcome",
+    "result_code",
+    "at",
+    "signature"
+  ],
   "properties": {
-    "command_id": { "type": "string", "format": "uuid" },
-    "device_id": { "type": "string", "format": "uuid" },
-    "kind": { "const": "result" },
-    "outcome": { "enum": ["executed", "failed"] },
-    "result_code": { "enum": ["ok", "user_not_logged_on", "session_already_locked", "notice_ui_unavailable", "policy_denied_on_device", "internal_error"] },
-    "detail": { "type": ["string", "null"], "maxLength": 500 },
-    "at": { "type": "string", "format": "date-time" },
-    "signature": { "type": "string", "maxLength": 1024 }
+    "command_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "const": "result"
+    },
+    "outcome": {
+      "enum": [
+        "executed",
+        "failed"
+      ]
+    },
+    "result_code": {
+      "enum": [
+        "ok",
+        "user_not_logged_on",
+        "session_already_locked",
+        "notice_ui_unavailable",
+        "policy_denied_on_device",
+        "internal_error"
+      ]
+    },
+    "detail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 500
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "string",
+      "maxLength": 1024
+    },
+    "shown_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "show_notice only: when the notice window appeared."
+    }
   }
 }

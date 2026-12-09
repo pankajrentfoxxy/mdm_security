@@ -8,8 +8,9 @@ namespace Rdc.Agent.SessionHost;
 
 /// <summary>
 /// Runs in the interactive user session (started by the service on demand, see SessionBridge). Connects to the service's
-/// named pipe, and on a lock request shows a 60-second warning, then calls LockWorkStation() — the normal Windows lock;
-/// the user unlocks with their own credentials as usual. It collects nothing and has no network access of its own.
+/// named pipe. On a lock request it shows a 60-second warning, then calls LockWorkStation() — the normal Windows lock;
+/// the user unlocks with their own credentials as usual. On a notice request it shows the server-approved text in a
+/// RentFoxxy-branded window the user can close. It collects nothing and has no network access of its own.
 /// </summary>
 internal static partial class Program
 {
@@ -45,12 +46,29 @@ internal static partial class Program
                 await pipe.ConnectAsync(10_000);
                 using var reader = new StreamReader(pipe);
                 await using var writer = new StreamWriter(pipe) { AutoFlush = true };
+                var gate = new SemaphoreSlim(1, 1);
+                async Task SendAsync(JsonObject o)
+                {
+                    await gate.WaitAsync();
+                    try { await writer.WriteLineAsync(o.ToJsonString()); }
+                    finally { gate.Release(); }
+                }
                 while (await reader.ReadLineAsync() is { } line)
                 {
                     var req = JsonNode.Parse(line)!.AsObject();
-                    if (req["op"]?.GetValue<string>() != "lock") continue;
-                    var code = _locked ? "session_already_locked" : await WarnThenLockAsync(ui, req["warning_seconds"]?.GetValue<int>() ?? 60);
-                    await writer.WriteLineAsync(new JsonObject { ["command_id"] = req["command_id"]?.GetValue<string>(), ["result_code"] = code }.ToJsonString());
+                    var id = req["command_id"]?.GetValue<string>();
+                    switch (req["op"]?.GetValue<string>())
+                    {
+                        case "lock":
+                            var code = _locked ? "session_already_locked" : await WarnThenLockAsync(ui, req["warning_seconds"]?.GetValue<int>() ?? 60);
+                            await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = code });
+                            break;
+                        case "notice":
+                            await ShowNoticeAsync(ui, req["text"]?.GetValue<string>() ?? "", req["support_contact"]?.GetValue<string>() ?? "",
+                                onClosed: () => _ = SendAsync(new JsonObject { ["op"] = "dismissed", ["command_id"] = id }));
+                            await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = "ok" });
+                            break;
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or TimeoutException or JsonException or UnauthorizedAccessException) { }
@@ -69,6 +87,21 @@ internal static partial class Program
             form.Activate();
         }, null);
         return done.Task;
+    }
+
+    /// <summary>Completes once the window is visible; <paramref name="onClosed"/> runs when the user closes it.</summary>
+    private static Task ShowNoticeAsync(SynchronizationContext ui, string text, string support, Action onClosed)
+    {
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(_ =>
+        {
+            var form = new NoticeWindow(text, support);
+            form.Shown += (_, _) => shown.TrySetResult();
+            form.FormClosed += (_, _) => onClosed();
+            form.Show();
+            form.Activate();
+        }, null);
+        return shown.Task;
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -121,5 +154,43 @@ internal sealed class LockWarning : Form
     {
         _timer.Dispose();
         base.OnFormClosed(e);
+    }
+}
+
+/// <summary>
+/// The RentFoxxy notice (RDC-006): clearly branded, shows only the text the backend signed, the support contact, and a
+/// close button. It never blocks the desktop and never asks for anything.
+/// </summary>
+internal sealed class NoticeWindow : Form
+{
+    public NoticeWindow(string text, string support)
+    {
+        Text = "RentFoxxy — message about this rental device";
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.CenterScreen;
+        AutoSize = true;
+        AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        Padding = new Padding(20);
+        Font = new Font("Segoe UI", 11f);
+        AccessibleName = "RentFoxxy notice: " + text;
+
+        var brand = new Label { Text = "RentFoxxy", AutoSize = true, Font = new Font("Segoe UI Semibold", 16f), ForeColor = Color.FromArgb(0xC2, 0x41, 0x0C) };
+        var who = new Label
+        {
+            Text = "This laptop is rented from RentFoxxy. This message comes from RentFoxxy Device Control.", AutoSize = true,
+            MaximumSize = new Size(460, 0), ForeColor = SystemColors.GrayText, Margin = new Padding(0, 0, 0, 12),
+        };
+        var body = new Label { Text = text, AutoSize = true, MaximumSize = new Size(460, 0), UseMnemonic = false };
+        var contact = new Label { Text = "Support: " + support, AutoSize = true, MaximumSize = new Size(460, 0), UseMnemonic = false, Margin = new Padding(0, 12, 0, 12) };
+        var close = new Button { Text = "Close", AutoSize = true };
+        close.Click += (_, _) => Close();
+        var layout = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true };
+        layout.Controls.AddRange([brand, who, body, contact, close]);
+        Controls.Add(layout);
+        AcceptButton = close;
+        CancelButton = close;
     }
 }

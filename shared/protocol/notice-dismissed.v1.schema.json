@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rdc.rentfoxxy.internal/schemas/protocol/notice-dismissed.v1.schema.json",
+  "title": "Agent → RDC: signed report that the user closed a notice",
+  "description": "signature = device key over RFC 8785 JCS of every other field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "command_id",
+    "device_id",
+    "kind",
+    "at",
+    "signature"
+  ],
+  "properties": {
+    "command_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "device_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "const": "notice_dismissed"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "string",
+      "maxLength": 1024
+    }
+  }
+}

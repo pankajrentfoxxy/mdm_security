@@ -797,9 +797,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("last_error");
 
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("text")
+                        .HasColumnName("outcome");
 
                     b.Property<string>("Payload")
                         .IsRequired()
@@ -853,9 +861,17 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("delivered_at");
 
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
                     b.Property<string>("LastError")
                         .HasColumnType("text")
                         .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
 
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone")
@@ -882,7 +898,104 @@ namespace Rdc.Api.Migrations
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_erp_event_outbox_status");
 
+                    b.HasIndex("DeviceId", "Type")
+                        .HasDatabaseName("ix_erp_event_outbox_device_id_type");
+
                     b.ToTable("erp_event_outbox", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Erp.ReconciliationMismatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AssetId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("asset_id");
+
+                    b.Property<string>("CrmValue")
+                        .HasColumnType("text")
+                        .HasColumnName("crm_value");
+
+                    b.Property<DateTimeOffset>("DetectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("detected_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("RdcValue")
+                        .HasColumnType("text")
+                        .HasColumnName("rdc_value");
+
+                    b.Property<string>("ReviewNote")
+                        .HasColumnType("text")
+                        .HasColumnName("review_note");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_erp_reconciliation_mismatches");
+
+                    b.HasIndex("AssetId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_erp_reconciliation_mismatches_asset_id_kind")
+                        .HasFilter("status = 'open'");
+
+                    b.ToTable("erp_reconciliation_mismatches", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Erp.ReconciliationRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Checked")
+                        .HasColumnType("integer")
+                        .HasColumnName("checked");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<int>("Mismatches")
+                        .HasColumnType("integer")
+                        .HasColumnName("mismatches");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_erp_reconciliation_runs");
+
+                    b.ToTable("erp_reconciliation_runs", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Modules.Erp.RentalContract", b =>
@@ -921,6 +1034,14 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("notices_allowed");
 
+                    b.Property<DateTimeOffset?>("OverdueCaseAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("overdue_case_at");
+
+                    b.Property<string>("OverdueCaseStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("overdue_case_status");
+
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("date")
                         .HasColumnName("start_date");
@@ -941,6 +1062,74 @@ namespace Rdc.Api.Migrations
                         .HasDatabaseName("ix_rental_contracts_erp_contract_id");
 
                     b.ToTable("rental_contracts", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Identity.BreakGlassActivation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<Guid?>("EndedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ended_by");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Roles")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("roles");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_break_glass_activations");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_break_glass_activations_user_id")
+                        .HasFilter("status IN ('pending', 'active')");
+
+                    b.ToTable("break_glass_activations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_break_glass_two_admins", "approved_by IS NULL OR approved_by <> requested_by");
+                        });
                 });
 
             modelBuilder.Entity("Rdc.Modules.Identity.RoleAssignment", b =>
@@ -1062,6 +1251,11 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("approved_by");
 
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
                     b.Property<Guid>("CommandId")
                         .HasColumnType("uuid")
                         .HasColumnName("command_id");
@@ -1084,9 +1278,18 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("shown_at");
 
-                    b.Property<Guid>("TemplateId")
+                    b.Property<string>("SupportContact")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("support_contact");
+
+                    b.Property<Guid?>("TemplateId")
                         .HasColumnType("uuid")
                         .HasColumnName("template_id");
+
+                    b.Property<int>("TemplateVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("template_version");
 
                     b.HasKey("Id")
                         .HasName("pk_notices");
@@ -1107,6 +1310,10 @@ namespace Rdc.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
 
                     b.Property<Guid?>("ApprovedBy")
                         .HasColumnType("uuid")
@@ -1135,6 +1342,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("name");
 
+                    b.Property<DateTimeOffset?>("RetiredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("retired_at");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1149,7 +1360,8 @@ namespace Rdc.Api.Migrations
 
                     b.HasIndex("Name", "Version")
                         .IsUnique()
-                        .HasDatabaseName("ix_notice_templates_name_version");
+                        .HasDatabaseName("ix_notice_templates_name_version")
+                        .HasFilter("version > 0");
 
                     b.ToTable("notice_templates", null, t =>
                         {
@@ -1645,8 +1857,6 @@ namespace Rdc.Api.Migrations
                     b.HasOne("Rdc.Modules.Notices.NoticeTemplate", null)
                         .WithMany()
                         .HasForeignKey("TemplateId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
                         .HasConstraintName("fk_notices_notice_template_template_id");
                 });
 

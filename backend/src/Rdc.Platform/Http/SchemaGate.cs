@@ -19,6 +19,8 @@ public static class SchemaGate
     public static readonly JsonSchema CommandReceipt = Load("command-receipt.v1.schema.json");
     public static readonly JsonSchema CommandResult = Load("command-result.v1.schema.json");
     public static readonly JsonSchema SecurityEvent = Load("security-event.v1.schema.json");
+    public static readonly JsonSchema NoticeDismissed = Load("notice-dismissed.v1.schema.json");
+    public static readonly JsonSchema ErpEvent = Load("erp-event.v1.schema.json");
 
     private static readonly EvaluationOptions Options = new() { OutputFormat = OutputFormat.List, RequireFormatValidation = true };
     private const int MaxBodyBytes = 32 * 1024;

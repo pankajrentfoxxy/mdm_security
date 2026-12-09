@@ -26,3 +26,7 @@ Codes never change meaning; new codes may be added.
 | `lock_not_allowed` | rejected | Policy check: the customer or contract consent flag does not allow lock (default deny, D4). |
 | `lock_disabled_by_policy` | rejected | Policy check: a published policy disables lock for this device or customer. |
 | `business_critical_ack_required` | rejected | Policy check: business-critical device without the requester's acknowledgement. |
+| `not_in_warehouse` | rejected | Policy check: the QC test notice is only for devices in stock, provisioning or QC passed. |
+| `notices_not_allowed` | rejected | Policy check: the customer or contract consent flag does not allow notices (default deny, D4). |
+| `template_changed` | rejected | Policy check at approval: the template was retired or replaced after the request; request again with the current version. |
+| `notice_ui_unavailable` / `user_not_logged_on` | failed | `show_notice`: nobody signed in at the console, or the session host could not start. |

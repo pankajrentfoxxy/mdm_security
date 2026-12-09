@@ -16,7 +16,7 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    private sealed record Enrolled(Guid DeviceId, string Serial, X509Certificate2 Cert);
+    private sealed record Enrolled(Guid DeviceId, string Serial, X509Certificate2 Cert, ECDsa Key);
 
     private static string NewSerial() => "SN" + Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
 
@@ -53,12 +53,19 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
         f.Client().PostAsJsonAsync("/v1/devices/enroll",
             new EnrollRequest(token, csr ?? Csr(out _), serial, "Dell Inc.", "Latitude 5420", "tpm", "1.0.0"), Json);
 
+    private static JsonObject Signed(JsonObject o, ECDsa key)
+    {
+        o["signature"] = Convert.ToBase64String(key.SignData(System.Text.Encoding.UTF8.GetBytes(Rdc.Platform.Crypto.Jcs.Canonicalize(o.ToJsonString())),
+            HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence));
+        return o;
+    }
+
     private async Task<Enrolled> EnrollAsync(HttpClient op)
     {
         var serial = NewSerial();
         var d = await RegisterAsync(op, serial);
-        var resp = await Ok<EnrollResponse>(await EnrollRaw(await TokenAsync(op, d.Id), serial));
-        return new Enrolled(d.Id, serial, X509Certificate2.CreateFromPem(resp.CertificatePem));
+        var resp = await Ok<EnrollResponse>(await EnrollRaw(await TokenAsync(op, d.Id), serial, Csr(out var key)));
+        return new Enrolled(d.Id, serial, X509Certificate2.CreateFromPem(resp.CertificatePem), key);
     }
 
     private static JsonObject Heartbeat() => new()
@@ -125,8 +132,29 @@ public sealed class EnrollmentTelemetryTests(RdcFixture f)
         Assert.Equal("Latitude 5420", detail.LatestInventory!["model"]!.GetValue<string>());
         Assert.True(detail.Qc.CertificateOk && detail.Qc.HeartbeatOk);
 
+        // QC needs the test notice too: certificate OK, heartbeat OK, test notice OK (signed ack).
+        Assert.Equal("not_sent", detail.Qc.TestNotice);
+        var noNotice = await op.PostAsJsonAsync($"/v1/devices/{e.DeviceId}/qc-signoff", new QcSignOffRequest("Checked keyboard and screen."), Json);
+        Assert.Equal("qc_test_notice_missing", await Code(noNotice));
+        var notice = await Ok<CommandDto>(await op.PostAsync($"/v1/devices/{e.DeviceId}/qc/test-notice", null));
+        var polled = await Ok<AgentCommandsResponse>(await agent.GetAsync("/v1/agents/commands?wait=0"));
+        var env = Assert.Single(polled.Commands);
+        Assert.Equal("qc_test", env["payload"]!["category"]!.GetValue<string>());
+        var at = DateTimeOffset.UtcNow.ToString("O");
+        await Ok<JsonObject>(await agent.PostAsJsonAsync($"/v1/agents/commands/{notice.Id}/receipt", Signed(new JsonObject
+        {
+            ["command_id"] = notice.Id.ToString(), ["device_id"] = e.DeviceId.ToString(), ["kind"] = "receipt", ["at"] = at,
+        }, e.Key)));
+        Assert.Equal("pending", (await Ok<DeviceDetailDto>(await op.GetAsync($"/v1/devices/{e.DeviceId}"))).Qc.TestNotice);
+        await Ok<JsonObject>(await agent.PostAsJsonAsync($"/v1/agents/commands/{notice.Id}/result", Signed(new JsonObject
+        {
+            ["command_id"] = notice.Id.ToString(), ["device_id"] = e.DeviceId.ToString(), ["kind"] = "result", ["outcome"] = "executed",
+            ["result_code"] = "ok", ["detail"] = null, ["shown_at"] = at, ["at"] = at,
+        }, e.Key)));
+
         var qc = await Ok<QcStatusDto>(await op.PostAsJsonAsync($"/v1/devices/{e.DeviceId}/qc-signoff", new QcSignOffRequest("Checked keyboard and screen."), Json));
         Assert.NotNull(qc.SignedOffAt);
+        Assert.Equal("ok", qc.TestNotice);
         Assert.Equal("qc_passed", (await Ok<DeviceDetailDto>(await op.GetAsync($"/v1/devices/{e.DeviceId}"))).LifecycleState);
 
         var timeline = await Ok<List<HeartbeatBucketDto>>(await op.GetAsync($"/v1/devices/{e.DeviceId}/heartbeats?hours=24"));

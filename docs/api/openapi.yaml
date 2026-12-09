@@ -296,6 +296,51 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/qc/test-notice':
+    post:
+      tags:
+        - Devices
+      summary: 'QC check: send the fixed RentFoxxy test notice to a device that is not yet dispatched.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/contracts/overdue-cases:
+    get:
+      tags:
+        - Customers
+      summary: 'Contracts with a CRM overdue case reference (Recovery tile). Reference only: RDC takes no action on these.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContractDto'
   /v1/security-events:
     get:
       tags:
@@ -418,6 +463,161 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/users/{id}/status':
+    post:
+      tags:
+        - Identity
+      summary: Enable or disable a user (not yourself; not break-glass accounts).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetUserStatusRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/break-glass:
+    get:
+      tags:
+        - Identity
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BreakGlassActivationDto'
+  '/v1/break-glass/{userId}/requests':
+    post:
+      tags:
+        - Identity
+      summary: 'First Platform Admin: ask to enable a sealed account with the listed roles.'
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakGlassRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakGlassActivationDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/break-glass/requests/{id}/approve':
+    post:
+      tags:
+        - Identity
+      summary: 'Second, different Platform Admin: enable for 4 hours. Alerts Security Approvers.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakGlassDecisionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakGlassActivationDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/break-glass/requests/{id}/end':
+    post:
+      tags:
+        - Identity
+      summary: Reject a pending request or end an active one early.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BreakGlassDecisionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakGlassActivationDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/audit-events:
     get:
       tags:
@@ -472,6 +672,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PageOfAuditEventDto'
+  /v1/audit-events/export:
+    get:
+      tags:
+        - Audit
+      summary: 'Export CSV/JSON with the same filters as the list (≤50,000 rows). Step-up; the export is itself audited.'
+      parameters:
+        - name: format
+          in: query
+          schema:
+            type: string
+            default: csv
+        - name: actor_id
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: target_type
+          in: query
+          schema:
+            type: string
+        - name: target_id
+          in: query
+          schema:
+            type: string
+        - name: correlation_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: reason
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '413':
+          description: Payload Too Large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/audit-events/chain-status:
     get:
       tags:
@@ -1057,6 +1318,172 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/agents/commands/{id}/notice-dismissed':
+    post:
+      tags:
+        - Agent
+      summary: Signed report that the user closed a notice window.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/notice-templates:
+    get:
+      tags:
+        - Notices
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoticeTemplateDto'
+    post:
+      tags:
+        - Notices
+      summary: 'Draft. Placeholders allowed: {asset_id} {customer_name} {contract_id} {support_contact}.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNoticeTemplateRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeTemplateDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/notice-templates/{id}':
+    put:
+      tags:
+        - Notices
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateNoticeTemplateRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeTemplateDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/notice-templates/{id}/publish':
+    post:
+      tags:
+        - Notices
+      summary: Approve and publish. The publisher must not be the author; replaces the published version of the same name.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeTemplateDto'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/notice-templates/{id}/retire':
+    post:
+      tags:
+        - Notices
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NoticeTemplateDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/customers:
     get:
       tags:
@@ -1173,6 +1600,398 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/erp/events:
+    post:
+      tags:
+        - ERP (CRM-facing)
+      summary: Inbound CRM event (shared/erp/erp-event.v1.schema.json). Deduplicated by message_id; 200 on a duplicate.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpEventAckDto'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpEventAckDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/erp/events/{messageId}':
+    get:
+      tags:
+        - ERP (CRM-facing)
+      summary: Processing status of an event the CRM sent.
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpEventAckDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/erp/sync/status:
+    get:
+      tags:
+        - ERP sync
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpSyncStatusDto'
+  /v1/erp/sync/messages:
+    get:
+      tags:
+        - ERP sync
+      summary: 'direction=inbox|outbox, optional status filter (dead_lettered for the dead-letter view).'
+      parameters:
+        - name: direction
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ErpMessageDto'
+  '/v1/erp/sync/inbox/{id}/replay':
+    post:
+      tags:
+        - ERP sync
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpMessageDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/erp/sync/outbox/{id}/replay':
+    post:
+      tags:
+        - ERP sync
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErpMessageDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/erp/sync/mismatches:
+    get:
+      tags:
+        - ERP sync
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MismatchDto'
+  '/v1/erp/sync/mismatches/{id}/review':
+    post:
+      tags:
+        - ERP sync
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PolicyActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MismatchDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/erp/sync/reconcile:
+    post:
+      tags:
+        - ERP sync
+      summary: Run the reconciliation now (it also runs on a schedule).
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { }
+  /v1/recovery-cases:
+    get:
+      tags:
+        - Recovery
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: deviceId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecoveryCaseDto'
+    post:
+      tags:
+        - Recovery
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRecoveryCaseRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/recovery-cases/{id}':
+    get:
+      tags:
+        - Recovery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCaseDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/recovery-cases/{id}/notes':
+    post:
+      tags:
+        - Recovery
+      summary: Append a note. Notes are append-only.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecoveryNoteRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryNoteDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/recovery-cases/{id}/owner':
+    post:
+      tags:
+        - Recovery
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRecoveryOwnerRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCaseDto'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/recovery-cases/{id}/status':
+    post:
+      tags:
+        - Recovery
+      summary: 'under_review, or closed with a disposition.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecoveryStatusRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCaseDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 components:
   schemas:
     AgentCommandsResponse:
@@ -1227,6 +2046,17 @@ components:
       type: object
       properties:
         contract_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+    AssignRecoveryOwnerRequest:
+      required:
+        - owner_id
+        - reason
+      type: object
+      properties:
+        owner_id:
           type: string
           format: uuid
         reason:
@@ -1335,6 +2165,83 @@ components:
           type: string
         hash:
           type: string
+    BreakGlassActivationDto:
+      required:
+        - id
+        - user_id
+        - subject
+        - roles
+        - status
+        - reason
+        - requested_by
+        - requested_at
+        - approved_by
+        - approved_at
+        - expires_at
+        - ended_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        subject:
+          type: string
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        status:
+          type: string
+        reason:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        approved_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        approved_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        ended_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    BreakGlassDecisionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    BreakGlassRequest:
+      required:
+        - roles
+        - reason
+      type: object
+      properties:
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        reason:
+          type: string
     CancelCommandRequest:
       required:
         - reason
@@ -1389,6 +2296,7 @@ components:
         - approvals
         - receipt
         - result
+        - notice
       type: object
       properties:
         command:
@@ -1418,6 +2326,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/JsonObject'
+        notice:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/NoticeDto'
     CommandDto:
       required:
         - id
@@ -1573,6 +2485,19 @@ components:
           type:
             - 'null'
             - string
+        overdue_case_status:
+          type:
+            - 'null'
+            - string
+        overdue_case_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        customer_name:
+          type:
+            - 'null'
+            - string
     CreateCommandRequest:
       required:
         - type
@@ -1654,6 +2579,22 @@ components:
             - string
         reason:
           type: string
+    CreateNoticeTemplateRequest:
+      required:
+        - name
+        - category
+        - body
+        - reason
+      type: object
+      properties:
+        name:
+          type: string
+        category:
+          type: string
+        body:
+          type: string
+        reason:
+          type: string
     CreatePolicyRequest:
       required:
         - name
@@ -1677,6 +2618,28 @@ components:
           $ref: '#/components/schemas/PolicySettingsDto'
         rollout_ring:
           type: string
+        reason:
+          type: string
+    CreateRecoveryCaseRequest:
+      required:
+        - device_id
+        - contract_id
+        - erp_case_ref
+        - reason
+      type: object
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        contract_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        erp_case_ref:
+          type:
+            - 'null'
+            - string
         reason:
           type: string
     CustomerDto:
@@ -1969,6 +2932,144 @@ components:
         expires_at:
           type: string
           format: date-time
+    ErpEventAckDto:
+      required:
+        - message_id
+        - status
+        - outcome
+        - error
+        - duplicate
+      type: object
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        outcome:
+          type:
+            - 'null'
+            - string
+        error:
+          type:
+            - 'null'
+            - string
+        duplicate:
+          type: boolean
+    ErpMessageDto:
+      required:
+        - message_id
+        - direction
+        - type
+        - status
+        - outcome
+        - attempts
+        - last_error
+        - occurred_at
+        - received_at
+        - done_at
+        - next_attempt_at
+        - payload
+      type: object
+      properties:
+        message_id:
+          type: string
+          format: uuid
+        direction:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+        outcome:
+          type:
+            - 'null'
+            - string
+        attempts:
+          type: integer
+          format: int32
+        last_error:
+          type:
+            - 'null'
+            - string
+        occurred_at:
+          type: string
+          format: date-time
+        received_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        done_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        next_attempt_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        payload:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonNode'
+    ErpSyncStatusDto:
+      required:
+        - inbox
+        - outbox
+        - inbox_lag_seconds
+        - outbox_lag_seconds
+        - open_mismatches
+        - last_reconciled_at
+        - last_reconcile_error
+        - last_reconcile_checked
+        - crm_configured
+        - as_of
+      type: object
+      properties:
+        inbox:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        outbox:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        inbox_lag_seconds:
+          type:
+            - 'null'
+            - number
+          format: double
+        outbox_lag_seconds:
+          type:
+            - 'null'
+            - number
+          format: double
+        open_mismatches:
+          type: integer
+          format: int32
+        last_reconciled_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        last_reconcile_error:
+          type:
+            - 'null'
+            - string
+        last_reconcile_checked:
+          type:
+            - 'null'
+            - integer
+          format: int32
+        crm_configured:
+          type: boolean
+        as_of:
+          type: string
+          format: date-time
     FleetSummaryDto:
       required:
         - total
@@ -1989,6 +3090,7 @@ components:
         - failed_rate_percent
         - receipt_p50_seconds
         - receipt_p95_seconds
+        - open_overdue_case_refs
         - as_of
       type: object
       properties:
@@ -2054,6 +3156,9 @@ components:
             - 'null'
             - number
           format: double
+        open_overdue_case_refs:
+          type: integer
+          format: int32
         as_of:
           type: string
           format: date-time
@@ -2223,6 +3328,143 @@ components:
             type: string
         as_of:
           type: string
+          format: date-time
+    MismatchDto:
+      required:
+        - id
+        - asset_id
+        - kind
+        - crm_value
+        - rdc_value
+        - status
+        - detected_at
+        - last_seen_at
+        - reviewed_by
+        - reviewed_at
+        - review_note
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        asset_id:
+          type: string
+        kind:
+          type: string
+        crm_value:
+          type:
+            - 'null'
+            - string
+        rdc_value:
+          type:
+            - 'null'
+            - string
+        status:
+          type: string
+        detected_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+        reviewed_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        reviewed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        review_note:
+          type:
+            - 'null'
+            - string
+    NoticeDto:
+      required:
+        - template_id
+        - template_version
+        - category
+        - rendered_text
+        - support_contact
+        - shown_at
+        - dismissed_at
+      type: object
+      properties:
+        template_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        template_version:
+          type: integer
+          format: int32
+        category:
+          type: string
+        rendered_text:
+          type: string
+        support_contact:
+          type: string
+        shown_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        dismissed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    NoticeTemplateDto:
+      required:
+        - id
+        - name
+        - category
+        - body
+        - version
+        - status
+        - created_by
+        - created_at
+        - approved_by
+        - approved_at
+        - retired_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+        body:
+          type: string
+        version:
+          type: integer
+          format: int32
+        status:
+          type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        approved_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        approved_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        retired_at:
+          type:
+            - 'null'
+            - string
           format: date-time
     PageOfAuditEventDto:
       required:
@@ -2497,6 +3739,109 @@ components:
             - 'null'
             - string
           format: uuid
+    RecoveryCaseDto:
+      required:
+        - id
+        - device_id
+        - asset_id
+        - contract_id
+        - erp_contract_id
+        - erp_case_ref
+        - opened_by
+        - owner_id
+        - status
+        - disposition
+        - created_at
+        - notes
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        device_id:
+          type: string
+          format: uuid
+        asset_id:
+          type:
+            - 'null'
+            - string
+        contract_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        erp_contract_id:
+          type:
+            - 'null'
+            - string
+        erp_case_ref:
+          type:
+            - 'null'
+            - string
+        opened_by:
+          type: string
+          format: uuid
+        owner_id:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        status:
+          type: string
+        disposition:
+          type:
+            - 'null'
+            - string
+        created_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - 'null'
+            - array
+          items:
+            $ref: '#/components/schemas/RecoveryNoteDto'
+    RecoveryNoteDto:
+      required:
+        - id
+        - author_id
+        - body
+        - created_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    RecoveryNoteRequest:
+      required:
+        - body
+      type: object
+      properties:
+        body:
+          type: string
+    RecoveryStatusRequest:
+      required:
+        - status
+        - disposition
+        - reason
+      type: object
+      properties:
+        status:
+          type: string
+        disposition:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
     RegisterDeviceRequest:
       required:
         - rentfoxxy_asset_id
@@ -2619,6 +3964,16 @@ components:
         created_at:
           type: string
           format: date-time
+    SetUserStatusRequest:
+      required:
+        - status
+        - reason
+      type: object
+      properties:
+        status:
+          type: string
+        reason:
+          type: string
     SigningKeyDto:
       required:
         - key_id
@@ -2662,6 +4017,19 @@ components:
           type:
             - 'null'
             - boolean
+        reason:
+          type: string
+    UpdateNoticeTemplateRequest:
+      required:
+        - category
+        - body
+        - reason
+      type: object
+      properties:
+        category:
+          type: string
+        body:
+          type: string
         reason:
           type: string
     UpdatePolicyRequest:
@@ -2715,7 +4083,11 @@ tags:
   - name: Enrollment
   - name: Agent
   - name: Commands
+  - name: Customers
   - name: Security
   - name: Audit
   - name: Policies
-  - name: Customers
+  - name: Notices
+  - name: ERP (CRM-facing)
+  - name: ERP sync
+  - name: Recovery

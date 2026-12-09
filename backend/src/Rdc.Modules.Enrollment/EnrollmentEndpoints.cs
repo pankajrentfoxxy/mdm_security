@@ -75,7 +75,7 @@ internal static class EnrollmentEndpoints
     }
 
     private static async Task<IResult> Enroll(EnrollRequest req, RdcDbContext db, IDeviceRegistry devices, DeviceCa ca, IKms kms,
-        IAuditLog audit, ActorContext actor, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
+        IAuditLog audit, IErpOutbound erp, ActorContext actor, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
     {
         if (!TryKeyProtection(req.KeyProtection, out var protection))
             return Problems.Of(400, "invalid_key_protection", "key_protection must be tpm or software_dpapi.");
@@ -123,6 +123,10 @@ internal static class EnrollmentEndpoints
             ["cert_not_after"] = enrollment.CertNotAfter, ["key_protection"] = req.KeyProtection, ["agent_version"] = enrollment.AgentVersion,
             ["reported_manufacturer"] = Trunc(req.Manufacturer, 100), ["reported_model"] = Trunc(req.Model, 100),
         }), ct);
+        await erp.EmitAsync("device.enrolled", device.Id, new JsonObject
+        {
+            ["asset_id"] = device.AssetId, ["enrolled_at"] = now, ["key_protection"] = req.KeyProtection, ["agent_version"] = enrollment.AgentVersion,
+        }, ct);
         await tx.CommitAsync(ct);
 
         return TypedResults.Created($"/v1/devices/{device.Id}", await Response(device.Id, enrollment, cert, ca, kms, hb.Value, ct));

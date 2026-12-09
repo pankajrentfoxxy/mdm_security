@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,12 +32,13 @@ internal static class DevicesRegistration
         s.Configure<HeartbeatOptions>(config.GetSection("Heartbeat"));
         s.Configure<OsSupportOptions>(config.GetSection("OsSupport"));
         s.AddScoped<IDeviceRegistry, DeviceRegistry>();
+        s.AddScoped<IAssetSync, AssetSync>();
         s.AddSingleton<PresenceJob>();
         s.AddHostedService(sp => sp.GetRequiredService<PresenceJob>());
     }
 }
 
-internal sealed class DeviceRegistry(RdcDbContext db) : IDeviceRegistry
+internal sealed class DeviceRegistry(RdcDbContext db, IErpOutbound erp) : IDeviceRegistry
 {
     public async Task<DeviceRef?> FindAsync(Guid deviceId, CancellationToken ct = default)
     {
@@ -59,11 +61,15 @@ internal sealed class DeviceRegistry(RdcDbContext db) : IDeviceRegistry
     public Task SetCurrentEnrollmentAsync(Guid deviceId, Guid? enrollmentId, CancellationToken ct = default) =>
         db.Set<Device>().Where(d => d.Id == deviceId).ExecuteUpdateAsync(u => u.SetProperty(d => d.CurrentEnrollmentId, enrollmentId), ct);
 
-    public Task RecordSeenAsync(Guid deviceId, DateTimeOffset at, string health, CancellationToken ct = default)
+    public async Task RecordSeenAsync(Guid deviceId, DateTimeOffset at, string health, CancellationToken ct = default)
     {
         var h = health switch { "healthy" => Health.Healthy, "degraded" => Health.Degraded, "unhealthy" => Health.Unhealthy, _ => Health.Unknown };
-        return db.Set<Device>().Where(d => d.Id == deviceId).ExecuteUpdateAsync(u => u
-            .SetProperty(d => d.LastSeenAt, at).SetProperty(d => d.Presence, Presence.Online).SetProperty(d => d.Health, h), ct);
+        var cameOnline = await db.Set<Device>().Where(d => d.Id == deviceId && d.Presence != Presence.Online).ExecuteUpdateAsync(u => u
+            .SetProperty(d => d.LastSeenAt, at).SetProperty(d => d.Presence, Presence.Online).SetProperty(d => d.Health, h), ct) == 1;
+        if (cameOnline)
+            await erp.EmitAsync("device.presence_changed", deviceId, new JsonObject { ["presence"] = "online", ["last_seen_at"] = at }, ct);
+        else
+            await db.Set<Device>().Where(d => d.Id == deviceId).ExecuteUpdateAsync(u => u.SetProperty(d => d.LastSeenAt, at).SetProperty(d => d.Health, h), ct);
     }
 
     public async Task RecordHardwareAsync(Guid deviceId, HardwareInfo hw, CancellationToken ct = default)
@@ -107,13 +113,25 @@ internal sealed partial class PresenceJob(IServiceScopeFactory scopes, IOptions<
         var o = options.Value;
         var offlineBefore = now - o.OfflineAfter;
         var staleBefore = now - o.StaleAfter;
-        var offline = await db.Set<Device>()
-            .Where(d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline)
-            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Presence, Presence.Offline), ct);
-        var stale = await db.Set<Device>()
-            .Where(d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore && d.Presence == Presence.Online)
-            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Presence, Presence.Stale), ct);
+        var erp = scope.ServiceProvider.GetRequiredService<IErpOutbound>();
+        var offline = await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < offlineBefore && d.Presence != Presence.Offline, Presence.Offline, ct);
+        var stale = await MoveAsync(db, erp, d => d.LastSeenAt != null && d.LastSeenAt < staleBefore && d.LastSeenAt >= offlineBefore && d.Presence == Presence.Online,
+            Presence.Stale, ct);
         return (stale, offline);
+    }
+
+    private static async Task<int> MoveAsync(RdcDbContext db, IErpOutbound erp, System.Linq.Expressions.Expression<Func<Device, bool>> which, Presence to,
+        CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var moved = await db.Set<Device>().Where(which).Select(d => new { d.Id, d.LastSeenAt }).ToListAsync(ct);
+        if (moved.Count == 0) return 0;
+        var ids = moved.Select(m => m.Id).ToList();
+        await db.Set<Device>().Where(d => ids.Contains(d.Id)).ExecuteUpdateAsync(u => u.SetProperty(d => d.Presence, to), ct);
+        foreach (var m in moved)
+            await erp.EmitAsync("device.presence_changed", m.Id, new JsonObject { ["presence"] = Snake.ToSnake(to.ToString()), ["last_seen_at"] = m.LastSeenAt }, ct);
+        await tx.CommitAsync(ct);
+        return moved.Count;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Presence job failed")]

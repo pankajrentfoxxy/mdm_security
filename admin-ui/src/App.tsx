@@ -8,8 +8,11 @@ import { CommandCenter, CommandDetail } from './Commands';
 import { FleetOverview, PolicyManager } from './Fleet';
 import { accessToken, login, logout } from './auth';
 import { formatIst } from './time';
+import { RecoveryCases } from './Recovery';
+import { ErpSync } from './Erp';
+import { AuditExport, UserActions, BreakGlassPanel } from './Admin';
 
-type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'audit' | 'users';
+type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -53,6 +56,8 @@ export function App() {
         {perms.has('command_read') && <NavLink label="Command Center" active={page === 'commands'} onClick={() => { setPage('commands'); setCommandId(null); }} />}
         {perms.has('policy_read') && <NavLink label="Policy Manager" active={page === 'policies'} onClick={() => setPage('policies')} />}
         {perms.has('qc_sign_off') && <NavLink label="Enrollment and QC" active={page === 'qc'} onClick={() => setPage('qc')} />}
+        {perms.has('recovery_read') && <NavLink label="Recovery Cases" active={page === 'recovery'} onClick={() => setPage('recovery')} />}
+        {perms.has('erp_sync_read') && <NavLink label="ERP Sync" active={page === 'erp'} onClick={() => setPage('erp')} />}
         {perms.has('audit_read') && <NavLink label="Audit Explorer" active={page === 'audit'} onClick={() => setPage('audit')} />}
         {perms.has('users_read') && <NavLink label="Users and Roles" active={page === 'users'} onClick={() => setPage('users')} />}
       </AppShell.Navbar>
@@ -67,8 +72,10 @@ export function App() {
         {me.data && page === 'commands' && commandId && <CommandDetail id={commandId} me={me.data} perms={perms} onBack={() => setCommandId(null)} />}
         {me.data && page === 'policies' && <PolicyManager me={me.data} perms={perms} />}
         {me.data && page === 'qc' && <QcScreen canCreateToken={perms.has('enrollment_token_create')} />}
-        {me.data && page === 'audit' && <AuditExplorer />}
-        {me.data && page === 'users' && <Users />}
+        {me.data && page === 'recovery' && <RecoveryCases perms={perms} onOpenDevice={(id) => { setDeviceId(id); setPage('devices'); }} />}
+        {me.data && page === 'erp' && <ErpSync perms={perms} />}
+        {me.data && page === 'audit' && <AuditExplorer canExport={perms.has('audit_export')} />}
+        {me.data && page === 'users' && <Users me={me.data} perms={perms} />}
       </AppShell.Main>
     </AppShell>
   );
@@ -84,7 +91,7 @@ function Home({ me }: { me: Schemas['MeDto'] }) {
   );
 }
 
-function AuditExplorer() {
+function AuditExplorer({ canExport }: { canExport: boolean }) {
   const [action, setAction] = useState('');
   const [targetId, setTargetId] = useState('');
   const events = useQuery({
@@ -108,6 +115,7 @@ function AuditExplorer() {
       <Group>
         <TextInput label="Action" placeholder="e.g. role.granted" value={action} onChange={(e) => setAction(e.currentTarget.value)} />
         <TextInput label="Target ID" value={targetId} onChange={(e) => setTargetId(e.currentTarget.value)} />
+        {canExport && <AuditExport action={action} targetId={targetId} />}
       </Group>
       {events.error && <ErrorBox error={events.error} />}
       <Table striped>
@@ -131,7 +139,7 @@ function AuditExplorer() {
   );
 }
 
-function Users() {
+function Users({ me, perms }: { me: Schemas['MeDto']; perms: Set<string> }) {
   const users = useQuery({ queryKey: ['users'], queryFn: async () => (await api.GET('/v1/users')).data! });
   return (
     <Stack>
@@ -139,7 +147,7 @@ function Users() {
       {users.error && <ErrorBox error={users.error} />}
       <Table striped>
         <Table.Thead>
-          <Table.Tr><Table.Th>Name</Table.Th><Table.Th>Email</Table.Th><Table.Th>Status</Table.Th><Table.Th>Roles</Table.Th><Table.Th>Last sign-in (IST)</Table.Th></Table.Tr>
+          <Table.Tr><Table.Th>Name</Table.Th><Table.Th>Email</Table.Th><Table.Th>Status</Table.Th><Table.Th>Roles</Table.Th><Table.Th>Last sign-in (IST)</Table.Th><Table.Th /></Table.Tr>
         </Table.Thead>
         <Table.Tbody>
           {users.data?.items.map((u) => (
@@ -155,10 +163,12 @@ function Users() {
                 </Group>
               </Table.Td>
               <Table.Td>{formatIst(u.last_auth_at)}</Table.Td>
+              <Table.Td>{perms.has('roles_manage') && u.id !== me.id && <UserActions user={u} />}</Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
+      {perms.has('roles_manage') && <BreakGlassPanel me={me} users={users.data?.items ?? []} />}
     </Stack>
   );
 }

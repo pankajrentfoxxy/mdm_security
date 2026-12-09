@@ -16,7 +16,16 @@ namespace Rdc.Modules.Erp;
 
 internal static class ErpRegistration
 {
-    public static void Register(IServiceCollection s) => s.AddScoped<ICustomerDirectory, CustomerDirectory>();
+    public static void Register(IServiceCollection s, IConfiguration config)
+    {
+        s.AddScoped<ICustomerDirectory, CustomerDirectory>();
+        s.Configure<ErpOptions>(config.GetSection("Erp"));
+        s.AddScoped<IErpOutbound, ErpOutbound>();
+        s.AddScoped<InboxProcessor>();
+        s.AddHttpClient("crm", c => c.Timeout = TimeSpan.FromSeconds(15));
+        s.AddSingleton<ErpWorker>();
+        s.AddHostedService(sp => sp.GetRequiredService<ErpWorker>());
+    }
 }
 
 internal sealed class CustomerDirectory(RdcDbContext db) : ICustomerDirectory
@@ -33,6 +42,9 @@ internal sealed class CustomerDirectory(RdcDbContext db) : ICustomerDirectory
             row.k.LockAllowed ?? row.c.LockAllowed, row.k.NoticesAllowed ?? row.c.NoticesAllowed, row.c.ManagementDisclosed,
             Snake.ToSnake(row.c.ManagementModel.ToString()), row.c.SupportContact);
     }
+
+    public Task<int> CountOpenOverdueAsync(CancellationToken ct = default) =>
+        db.Set<RentalContract>().CountAsync(k => k.OverdueCaseStatus == "open", ct);
 }
 
 /// <summary>
@@ -51,6 +63,8 @@ internal static class ErpEndpoints
             .RequirePermission(Permission.CustomerFlagsManage).RequireStepUp()
             .WithSummary("Customer consent flags (D4): management disclosed, notices allowed, lock allowed. Step-up, reason, audited.");
         g.MapGet("/{id:guid}/contracts", Contracts).Produces<IReadOnlyList<ContractDto>>().RequirePermission(Permission.ContractRead);
+        app.MapGet("/v1/contracts/overdue-cases", Overdue).WithTags("Customers").Produces<IReadOnlyList<ContractDto>>().RequirePermission(Permission.ContractRead)
+            .WithSummary("Contracts with a CRM overdue case reference (Recovery tile). Reference only: RDC takes no action on these.");
         g.MapPost("/{id:guid}/contracts", CreateContract).Produces<ContractDto>(201).ProducesProblem(409)
             .RequirePermission(Permission.ErpSyncManage);
     }
@@ -58,8 +72,15 @@ internal static class ErpEndpoints
     private static CustomerDto ToDto(Customer c) => new(c.Id, c.ErpCustomerId, c.Name, Snake.ToSnake(c.ManagementModel.ToString()),
         c.ManagementDisclosed, c.NoticesAllowed, c.LockAllowed, c.SupportContact, c.FlagsUpdatedBy, c.FlagsUpdatedAt);
 
-    private static ContractDto ToDto(RentalContract k) => new(k.Id, k.ErpContractId, k.CustomerId, k.Status, k.StartDate, k.EndDate,
-        k.LockAllowed, k.NoticesAllowed, k.ErpOverdueCaseRef);
+    private static ContractDto ToDto(RentalContract k, string? customerName = null) => new(k.Id, k.ErpContractId, k.CustomerId, k.Status, k.StartDate,
+        k.EndDate, k.LockAllowed, k.NoticesAllowed, k.ErpOverdueCaseRef, k.OverdueCaseStatus, k.OverdueCaseAt, customerName);
+
+    private static async Task<IResult> Overdue(RdcDbContext db, CancellationToken ct) =>
+        TypedResults.Ok((await (from k in db.Set<RentalContract>().AsNoTracking()
+                                join c in db.Set<Customer>().AsNoTracking() on k.CustomerId equals c.Id
+                                where k.ErpOverdueCaseRef != null
+                                orderby k.OverdueCaseAt descending
+                                select new { k, c.Name }).Take(500).ToListAsync(ct)).Select(x => ToDto(x.k, x.Name)).ToList());
 
     private static IResult? ManualEntryGuard(IConfiguration config) =>
         config.GetValue("Erp:ManualEntry", true) ? null : Problems.Of(409, "manual_entry_disabled", "Customers and contracts come from the CRM sync.");
@@ -112,7 +133,7 @@ internal static class ErpEndpoints
 
     private static async Task<IResult> Contracts(Guid id, RdcDbContext db, CancellationToken ct) =>
         TypedResults.Ok((await db.Set<RentalContract>().AsNoTracking().Where(k => k.CustomerId == id).OrderBy(k => k.ErpContractId).ToListAsync(ct))
-            .Select(ToDto).ToList());
+            .Select(k => ToDto(k)).ToList());
 
     private static async Task<IResult> CreateContract(Guid id, CreateContractRequest req, RdcDbContext db, IAuditLog audit, IConfiguration config,
         CancellationToken ct)

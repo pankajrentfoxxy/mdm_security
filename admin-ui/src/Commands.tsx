@@ -7,6 +7,7 @@ import { api, ApiError, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { stepUp } from './auth';
 import { formatIst } from './time';
+import { approvalView } from './approval';
 
 type Command = Schemas['CommandDto'];
 
@@ -33,7 +34,7 @@ export function StateBadge({ state }: { state: string }) {
   return <Badge color={s.color} variant={state === 'executed' ? 'filled' : 'light'}>{s.text}</Badge>;
 }
 
-function StepUpHint({ error }: { error: unknown }) {
+export function StepUpHint({ error }: { error: unknown }) {
   if (!(error instanceof ApiError) || error.code !== 'step_up_required') return <ErrorBox error={error} />;
   return (
     <Alert color="yellow" title="Re-authentication needed">
@@ -51,19 +52,27 @@ export function RequestCommand({ device, perms }: { device: Schemas['DeviceDetai
   const [ack, setAck] = useState(false);
   const [criticalAck, setCriticalAck] = useState(false);
   const qc = useQueryClient();
-  const types = [...(perms.has('command_request_sensitive') ? ['session_lock'] : []), ...(perms.has('command_request_routine') ? ROUTINE : [])];
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const types = [...(perms.has('command_request_sensitive') ? ['session_lock', 'show_notice'] : []), ...(perms.has('command_request_routine') ? ROUTINE : [])];
   const isLock = type === 'session_lock';
+  const isNotice = type === 'show_notice';
+  const templates = useQuery({
+    queryKey: ['notice-templates'], enabled: open && isNotice,
+    queryFn: async () => (await api.GET('/v1/notice-templates')).data!.filter((t) => t.status === 'published'),
+  });
+  const chosen = templates.data?.find((t) => t.id === templateId);
   const submit = useMutation({
     mutationFn: async () =>
       (await api.POST('/v1/devices/{id}/commands', {
         params: { path: { id: device.id } },
-        body: { type: type!, reason, payload: null, expires_in_seconds: null, business_critical_acknowledged: criticalAck },
+        body: { type: type!, reason, payload: (isNotice ? { template_id: templateId } : null) as never, expires_in_seconds: null, business_critical_acknowledged: criticalAck },
       })).data!,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['commands'] }),
   });
   if (types.length === 0) return null;
-  const close = () => { setOpen(false); setType(null); setReason(''); setAck(false); setCriticalAck(false); submit.reset(); };
-  const canSubmit = !!type && reason.trim().length >= 10 && (!isLock || ack) && (!isLock || !device.business_critical || criticalAck);
+  const close = () => { setOpen(false); setType(null); setTemplateId(null); setReason(''); setAck(false); setCriticalAck(false); submit.reset(); };
+  const canSubmit = !!type && reason.trim().length >= 10 && (!isLock || ack) && (!isLock || !device.business_critical || criticalAck)
+    && (!isNotice || !!templateId);
   const a = device.assignment;
 
   return (
@@ -99,6 +108,21 @@ export function RequestCommand({ device, perms }: { device: Schemas['DeviceDetai
                 Windows locks normally. They unlock with their own sign-in as usual. Nothing is wiped, disabled or collected. Lock needs approval by
                 a Security Approver other than you, and works only while the device is online before the command expires (24 h).
               </Alert>
+            )}
+            {isNotice && (
+              <>
+                <Select label="Approved notice template" data={templates.data?.map((t) => ({ value: t.id, label: `${t.name} v${t.version} (${t.category})` })) ?? []}
+                  value={templateId} onChange={setTemplateId} required nothingFoundMessage="No published templates" />
+                {chosen && (
+                  <Alert color="blue" title="The user will see exactly this (placeholders filled by the server)">
+                    <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{chosen.body}</Text>
+                    <Text size="xs" mt="xs">In a RentFoxxy-branded window with the support contact. They can close it; shown and closed times are reported.
+                      {chosen.category === 'payment' && ' Payment notices need approval by a Security Approver other than you.'}
+                      {' '}Needs customer consent for notices and an active contract.</Text>
+                  </Alert>
+                )}
+                <Text size="sm">Notices allowed by customer: <b>{a ? (a.notices_allowed ? 'yes' : 'no') : '—'}</b></Text>
+              </>
             )}
             <Textarea label="Reason (recorded in the audit log)" description="At least 10 characters." value={reason}
               onChange={(e) => setReason(e.currentTarget.value)} required autosize minRows={2} />
@@ -196,7 +220,7 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
   if (!d) return null;
   const c: Command = d.command;
   const mine = c.requested_by === me.id;
-  const canDecide = perms.has('command_approve') && c.state === 'awaiting_approval';
+  const view = approvalView(c, me.id, perms);
   const cancellable = ['awaiting_approval', 'approved', 'queued'].includes(c.state) && (mine || perms.has('command_approve'));
 
   return (
@@ -224,10 +248,10 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
         </SimpleGrid>
       </Paper>
 
-      {canDecide && (
+      {view !== 'none' && (
         <Paper withBorder p="md">
           <Title order={5} mb="xs">Approval</Title>
-          {mine ? (
+          {view === 'own_request' ? (
             <Alert color="gray">You requested this command. Another Security Approver must decide; you cannot approve your own request.</Alert>
           ) : (
             <Stack>
@@ -250,6 +274,15 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
             <Button variant="default" onClick={() => cancel.mutate()} disabled={comment.trim().length < 10} loading={cancel.isPending}>Cancel command</Button>
           </Group>
           {cancel.error && <ErrorBox error={cancel.error} />}
+        </Paper>
+      )}
+
+      {d.notice && (
+        <Paper withBorder p="md">
+          <Title order={5} mb="xs">Notice ({d.notice.category.replace('_', ' ')}{d.notice.template_id ? `, template v${d.notice.template_version}` : ''})</Title>
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{d.notice.rendered_text}</Text>
+          <Text size="sm" mt="xs">Support contact shown: {d.notice.support_contact}</Text>
+          <Text size="sm" c="dimmed" mt="xs">Shown {formatIst(d.notice.shown_at)} · dismissed by the user {formatIst(d.notice.dismissed_at)}</Text>
         </Paper>
       )}
 

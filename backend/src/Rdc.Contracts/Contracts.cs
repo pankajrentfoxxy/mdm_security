@@ -106,7 +106,8 @@ public sealed record CreateContractRequest(string ErpContractId, string Status, 
     bool? NoticesAllowed, string Reason);
 
 public sealed record ContractDto(Guid Id, string ErpContractId, Guid CustomerId, string Status, DateOnly? StartDate, DateOnly? EndDate,
-    bool? LockAllowed, bool? NoticesAllowed, string? ErpOverdueCaseRef);
+    bool? LockAllowed, bool? NoticesAllowed, string? ErpOverdueCaseRef, string? OverdueCaseStatus = null, DateTimeOffset? OverdueCaseAt = null,
+    string? CustomerName = null);
 
 public sealed record AssignDeviceRequest(Guid ContractId, string Reason);
 
@@ -116,7 +117,7 @@ public sealed record AssignmentDto(Guid Id, Guid ContractId, string ErpContractI
 public sealed record FleetSummaryDto(
     int Total, int Enrolled, int Online, int Stale, int Offline, int NeverSeen, int OpenAlerts, int PolicyVersion, int OnCurrentPolicy,
     int OpenRecoveryCases, int Dispatched, int DispatchedEnrolled, double? EnrollmentRatePercent, int Commands24h, int FailedCommands24h,
-    double? FailedRatePercent, double? ReceiptP50Seconds, double? ReceiptP95Seconds, DateTimeOffset AsOf);
+    double? FailedRatePercent, double? ReceiptP50Seconds, double? ReceiptP95Seconds, int OpenOverdueCaseRefs, DateTimeOffset AsOf);
 
 // ---------- Policies (Policy Manager v1) ----------
 
@@ -151,10 +152,62 @@ public sealed record ApprovalDto(Guid ApproverId, string Decision, string? Comme
 
 public sealed record CommandDetailDto(CommandDto Command, string DevicePresence, DateTimeOffset? DeviceLastSeenAt, string DeviceAssetId,
     IReadOnlyList<CommandTransitionDto> Transitions, IReadOnlyList<ApprovalDto> Approvals,
-    System.Text.Json.Nodes.JsonObject? Receipt, System.Text.Json.Nodes.JsonObject? Result);
+    System.Text.Json.Nodes.JsonObject? Receipt, System.Text.Json.Nodes.JsonObject? Result, NoticeDto? Notice);
 
 public sealed record ApprovalRequest(string Decision, string? Comment);
 
 public sealed record CancelCommandRequest(string Reason);
 
 public sealed record AgentCommandsResponse(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Commands);
+
+// ---------- Notice templates (RDC-006) ----------
+
+public sealed record CreateNoticeTemplateRequest(string Name, string Category, string Body, string Reason);
+
+public sealed record UpdateNoticeTemplateRequest(string Category, string Body, string Reason);
+
+public sealed record NoticeTemplateDto(Guid Id, string Name, string Category, string Body, int Version, string Status, Guid CreatedBy,
+    DateTimeOffset CreatedAt, Guid? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset? RetiredAt);
+
+public sealed record NoticeDto(Guid? TemplateId, int TemplateVersion, string Category, string RenderedText, string SupportContact,
+    DateTimeOffset? ShownAt, DateTimeOffset? DismissedAt);
+
+// ---------- ERP sync (RDC-008) ----------
+
+public sealed record ErpEventAckDto(Guid MessageId, string Status, string? Outcome, string? Error, bool Duplicate);
+
+public sealed record ErpMessageDto(Guid MessageId, string Direction, string Type, string Status, string? Outcome, int Attempts, string? LastError,
+    DateTimeOffset OccurredAt, DateTimeOffset? ReceivedAt, DateTimeOffset? DoneAt, DateTimeOffset? NextAttemptAt, System.Text.Json.Nodes.JsonNode? Payload);
+
+public sealed record ErpSyncStatusDto(IReadOnlyDictionary<string, int> Inbox, IReadOnlyDictionary<string, int> Outbox, double? InboxLagSeconds,
+    double? OutboxLagSeconds, int OpenMismatches, DateTimeOffset? LastReconciledAt, string? LastReconcileError, int? LastReconcileChecked,
+    bool CrmConfigured, DateTimeOffset AsOf);
+
+public sealed record MismatchDto(Guid Id, string AssetId, string Kind, string? CrmValue, string? RdcValue, string Status, DateTimeOffset DetectedAt,
+    DateTimeOffset LastSeenAt, Guid? ReviewedBy, DateTimeOffset? ReviewedAt, string? ReviewNote);
+
+// ---------- Recovery cases ----------
+
+public sealed record CreateRecoveryCaseRequest(Guid DeviceId, Guid? ContractId, string? ErpCaseRef, string Reason);
+
+public sealed record RecoveryNoteRequest(string Body);
+
+public sealed record AssignRecoveryOwnerRequest(Guid OwnerId, string Reason);
+
+public sealed record RecoveryStatusRequest(string Status, string? Disposition, string Reason);
+
+public sealed record RecoveryNoteDto(Guid Id, Guid AuthorId, string Body, DateTimeOffset CreatedAt);
+
+public sealed record RecoveryCaseDto(Guid Id, Guid DeviceId, string? AssetId, Guid? ContractId, string? ErpContractId, string? ErpCaseRef, Guid OpenedBy,
+    Guid? OwnerId, string Status, string? Disposition, DateTimeOffset CreatedAt, IReadOnlyList<RecoveryNoteDto>? Notes);
+
+// ---------- Users, break-glass, audit export (RDC-010) ----------
+
+public sealed record SetUserStatusRequest(string Status, string Reason);
+
+public sealed record BreakGlassRequest(IReadOnlyList<Role> Roles, string Reason);
+
+public sealed record BreakGlassDecisionRequest(string Reason);
+
+public sealed record BreakGlassActivationDto(Guid Id, Guid UserId, string Subject, IReadOnlyList<Role> Roles, string Status, string Reason, Guid RequestedBy,
+    DateTimeOffset RequestedAt, Guid? ApprovedBy, DateTimeOffset? ApprovedAt, DateTimeOffset? ExpiresAt, DateTimeOffset? EndedAt);

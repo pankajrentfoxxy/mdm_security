@@ -77,3 +77,9 @@ lists `RDC-Device-…` keys; remove each with `certutil -user -csp "Microsoft Pl
 Build the MSI (unsigned): `dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent` and
 `dotnet publish agent/src/Rdc.Agent.SessionHost -c Release -o agent/artifacts/publish/RdcAgent` (same folder), then
 `dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release` → `agent/installer/bin/x64/Release/rdc-agent.msi`.
+
+## ERP sync (Phase 3)
+Without configuration the ERP endpoints answer 503 (fail closed). For local testing set dev-only values outside the repo, e.g.
+`dotnet user-secrets --project backend/src/Rdc.Api set "Erp:InboundSecrets:0" "<random 32+ chars>"`, plus `Erp:OutboundSecret` and
+`Erp:CrmBaseUrl` if a CRM is running. Never commit secrets. The CRM side is in `erp-adapter/crm-module` (`npm test`).
+

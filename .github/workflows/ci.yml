@@ -92,8 +92,19 @@ jobs:
       - run: npm ci
       - name: Generated API client matches docs/api/openapi.yaml
         run: npm run gen:api && git diff --exit-code src/api/schema.d.ts
+      - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high --omit=dev
+
+  crm-module:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: erp-adapter/crm-module } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: erp-adapter/crm-module/package-lock.json }
+      - run: npm ci
+      - run: npm test
 
   sbom:
     runs-on: ubuntu-latest

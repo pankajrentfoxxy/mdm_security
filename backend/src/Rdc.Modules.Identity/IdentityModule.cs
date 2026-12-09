@@ -30,6 +30,8 @@ public sealed class IdentityModule : IModule
         services.AddScoped<IdentityService>();
         services.Configure<List<BootstrapAdmin>>(config.GetSection("Identity:BootstrapPlatformAdmins"));
         services.AddHostedService<BootstrapPlatformAdmins>();
+        services.Configure<BreakGlassAccounts>(o => o.Accounts = config.GetSection("Identity:BreakGlassAccounts").Get<List<BootstrapAdmin>>() ?? []);
+        services.AddHostedService<SeedBreakGlassAccounts>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder app)
@@ -39,6 +41,10 @@ public sealed class IdentityModule : IModule
         var users = app.MapGroup("/v1/users").WithTags("Identity");
         users.MapGet("", ListUsers).Produces<Page<UserDto>>().RequirePermission(Permission.UsersRead);
         users.MapPost("/{id:guid}/role-assignments", Grant).Produces<RoleAssignmentDto>(201).ProducesProblem(400).ProducesProblem(403).ProducesProblem(409).RequirePermission(Permission.RolesManage).RequireStepUp();
+
+        users.MapPost("/{id:guid}/status", SetStatus).Produces<UserDto>().ProducesProblem(403).ProducesProblem(409)
+            .RequirePermission(Permission.RolesManage).RequireStepUp().WithSummary("Enable or disable a user (not yourself; not break-glass accounts).");
+        BreakGlassEndpoints.Map(app);
 
         app.MapPost("/v1/role-assignments/{id:guid}/revoke", Revoke).Produces<RoleAssignmentDto>().ProducesProblem(404).ProducesProblem(409)
             .RequirePermission(Permission.RolesManage).RequireStepUp().WithTags("Identity");
@@ -77,7 +83,8 @@ public sealed class IdentityModule : IModule
         if (!await db.Set<User>().AnyAsync(u => u.Id == id, ct))
             return Problems.Of(404, "user_not_found");
 
-        // ponytail: two-Platform-Admin approval for elevated roles arrives with the full role matrix in Phase 3.
+        if (await db.Set<User>().AnyAsync(u => u.Id == id && u.IsBreakGlass, ct))
+            return Problems.Of(409, "break_glass_account", "Break-glass accounts get roles only through the two-admin activation.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var open = await db.Set<RoleAssignment>().FirstOrDefaultAsync(r => r.UserId == id && r.Role == req.Role && r.RevokedAt == null, ct);
         if (open is not null)
@@ -95,6 +102,24 @@ public sealed class IdentityModule : IModule
             Reason: grant.Reason), ct);
         await tx.CommitAsync(ct);
         return TypedResults.Created($"/v1/users/{id}", new RoleAssignmentDto(grant.Id, grant.Role, grant.GrantedBy, grant.GrantedAt, grant.ExpiresAt, null));
+    }
+
+    private static async Task<IResult> SetStatus(Guid id, SetUserStatusRequest req, RdcDbContext db, IAuditLog audit, ActorContext actor, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.Reason) || req.Reason.Trim().Length < 10) return Problems.Of(400, "reason_required");
+        if (!Enum.TryParse<UserStatus>(Snake.ToPascal(req.Status ?? ""), out var to)) return Problems.Of(400, "invalid_status", "active | disabled");
+        if (id == actor.UserId) return Problems.Of(403, "self_status");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var u = await db.Set<User>().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (u is null) return Problems.Of(404, "user_not_found");
+        if (u.IsBreakGlass) return Problems.Of(409, "break_glass_account", "Use the break-glass flow.");
+        var before = Snake.ToSnake(u.Status.ToString());
+        u.Status = to;
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(new AuditEntry("user.status_changed", "user", id.ToString(), new JsonObject { ["status"] = before },
+            new JsonObject { ["status"] = Snake.ToSnake(to.ToString()) }, req.Reason.Trim()), ct);
+        await tx.CommitAsync(ct);
+        return TypedResults.Ok(new UserDto(u.Id, u.Email, u.DisplayName, Snake.ToSnake(u.Status.ToString()), u.IsBreakGlass, u.LastAuthAt, []));
     }
 
     private static async Task<IResult> Revoke(Guid id, RevokeRoleRequest req, RdcDbContext db, IAuditLog audit, ActorContext actor, TimeProvider clock, CancellationToken ct)

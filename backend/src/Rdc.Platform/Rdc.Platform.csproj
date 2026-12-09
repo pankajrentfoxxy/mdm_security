@@ -13,7 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Shared agent<->backend schemas (telemetry allow-list + signed agent messages), byte-for-byte the agent's copies. -->
-    <EmbeddedResource Include="..\..\..\shared\telemetry\*.schema.json;..\..\..\shared\protocol\*.schema.json" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\..\shared\telemetry\*.schema.json;..\..\..\shared\protocol\*.schema.json;..\..\..\shared\erp\*.schema.json" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rdc.UnitTests" />

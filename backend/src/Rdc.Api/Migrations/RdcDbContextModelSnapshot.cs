@@ -376,6 +376,164 @@ namespace Rdc.Api.Migrations
                     b.ToTable("command_transitions", (string)null);
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Commands.LockKillSwitch", b =>
+                {
+                    b.Property<int>("Seq")
+                        .HasColumnType("integer")
+                        .HasColumnName("seq");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("SetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("set_at");
+
+                    b.Property<Guid>("SetBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("set_by");
+
+                    b.Property<string>("Statement")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("statement");
+
+                    b.HasKey("Seq")
+                        .HasName("pk_lock_kill_switch");
+
+                    b.ToTable("lock_kill_switch", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.UnlockCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Counter")
+                        .HasColumnType("integer")
+                        .HasColumnName("counter");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("IssuedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issued_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("LockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lock_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<int>("ValidHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("valid_hours");
+
+                    b.HasKey("Id")
+                        .HasName("pk_unlock_codes");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "LockId", "Kind", "Counter" }, "ix_unlock_codes_device_id_lock_id_kind_counter")
+                        .IsUnique()
+                        .HasDatabaseName("ix_unlock_codes_device_id_lock_id_kind_counter");
+
+                    b.ToTable("unlock_codes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_unlock_codes_kind", "kind IN ('permanent','temporary','recovery')");
+                        });
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.VendorLock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("ended_by");
+
+                    b.Property<string>("EvidenceRef")
+                        .HasColumnType("text")
+                        .HasColumnName("evidence_ref");
+
+                    b.Property<int>("NextCounter")
+                        .HasColumnType("integer")
+                        .HasColumnName("next_counter");
+
+                    b.Property<string>("ReasonCategory")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason_category");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vendor_locks");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_vendor_locks_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CreatedAt" }, "ix_vendor_locks_device_id_created_at")
+                        .HasDatabaseName("ix_vendor_locks_device_id_created_at");
+
+                    b.ToTable("vendor_locks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vendor_locks_category", "reason_category IN ('non_payment','non_return','lost','stolen','contract_breach','other')");
+                        });
+                });
+
             modelBuilder.Entity("Rdc.Modules.Devices.AgentRelease", b =>
                 {
                     b.Property<Guid>("Id")
@@ -688,6 +846,62 @@ namespace Rdc.Api.Migrations
                     b.ToTable("devices", null, t =>
                         {
                             t.HasCheckConstraint("ck_devices_serial_normalised", "serial_number = upper(btrim(serial_number))");
+                        });
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Devices.EscrowedSecret", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Ref")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("ref");
+
+                    b.Property<DateTimeOffset?>("SupersededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("superseded_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<byte[]>("Wrapped")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("wrapped");
+
+                    b.HasKey("Id")
+                        .HasName("pk_escrowed_secrets");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "Kind", "Ref" }, "ix_escrowed_secrets_device_id_kind_ref")
+                        .IsUnique()
+                        .HasDatabaseName("ix_escrowed_secrets_device_id_kind_ref")
+                        .HasFilter("superseded_at IS NULL");
+
+                    b.ToTable("escrowed_secrets", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_escrowed_secrets_kind", "kind IN ('bitlocker_recovery','bios_supervisor')");
                         });
                 });
 
@@ -2400,6 +2614,17 @@ namespace Rdc.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_command_transitions_commands_tenant_id_command_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.VendorLock", b =>
+                {
+                    b.HasOne("Rdc.Modules.Commands.Command", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "Id")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_vendor_locks_commands_tenant_id_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Devices.Assignment", b =>

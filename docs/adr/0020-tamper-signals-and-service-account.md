@@ -29,3 +29,10 @@ The prompt asks to move the service off LocalSystem. It is **not done in M2**:
 - Agent: `Tamper_events_validate_against_the_shared_schema_and_survive_on_disk`.
 - Backend: agent event intake accepts the new types (shared schema).
 - VM: `docs/runbooks/vm-tamper-test.md` (stop, disable, Safe Mode, uninstall, disk and RAM swap).
+
+## Amendment (Phase M3): watchdog modes
+Decided with the product owner.
+- **Restore mode** for devices in the warehouse or with an `rdc_only` customer. The watchdog restarts and re-enables the service as above.
+- **Alert-only mode** for `co_managed` and `customer_mdm` customers. The watchdog does not touch the service. It writes a `service_stopped`
+  marker and sends the signed event itself, once per stop, so the customer's own IT stays in control and the vendor still sees it.
+- The mode comes from the server in each heartbeat response (`watchdog_restore`; default restore). Supersedes assumption M2-9.

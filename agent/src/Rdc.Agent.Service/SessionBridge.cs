@@ -129,15 +129,15 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
     }
 
     /// <summary>Warn the console user for 60 s, then lock. Codes: docs/api/failure-codes.md.</summary>
-    public async Task<ExecutionResult> LockAsync(Guid commandId, CancellationToken ct)
+    public async Task<ExecutionResult> LockAsync(Guid commandId, CancellationToken ct, int warningSeconds = WarningSeconds, string? message = null)
     {
         await _uiGate.WaitAsync(ct);
         try
         {
             var (answer, error) = await AskAsync(commandId, new JsonObject
             {
-                ["op"] = "lock", ["command_id"] = commandId.ToString(), ["warning_seconds"] = WarningSeconds,
-            }, TimeSpan.FromSeconds(WarningSeconds + 30), ct);
+                ["op"] = "lock", ["command_id"] = commandId.ToString(), ["warning_seconds"] = warningSeconds, ["message"] = message,
+            }, TimeSpan.FromSeconds(warningSeconds + 30), ct);
             if (error is not null) return ExecutionResult.Fail(error);
             return answer!["result_code"]?.GetValue<string>() switch
             {

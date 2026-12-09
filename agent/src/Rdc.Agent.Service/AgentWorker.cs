@@ -5,7 +5,7 @@ using Rdc.Agent.Core;
 namespace Rdc.Agent.Service;
 
 /// <summary>Enroll once, then heartbeat with jitter, send inventory daily, renew the certificate, queue heartbeats while offline.</summary>
-internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider clock, ILogger<AgentWorker> log) : BackgroundService
+internal sealed partial class AgentWorker(AgentSettings settings, LockHost lockHost, TimeProvider clock, ILogger<AgentWorker> log) : BackgroundService
 {
     private static readonly TimeSpan NotEnrolledWait = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan InventoryEvery = TimeSpan.FromHours(24);
@@ -70,6 +70,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 }
                 failures = 0;
                 state = ApplyHeartbeatResponse(settings, resp);
+                lockHost.OnContact(resp.LockControl, state.UpdateSigningKeys);
                 File.WriteAllText(settings.HeartbeatOkPath, clock.GetUtcNow().ToString("O"));
                 if (!tamperCollected)
                 {
@@ -88,6 +89,8 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 if (clock.GetUtcNow() >= nextInventory)
                 {
                     await api.InventoryAsync(Collectors.Inventory(state.DeviceId), ct);
+                    if (settings.MachineScope) await BitLockerEscrow.SendAsync(api, ct);
+                    if (state.UnlockKeyProtected is null) LogRenewed(log, await RenewAsync(settings, api, state, ct)); // pre-M3 enrollment: fetch K_dev
                     nextInventory = clock.GetUtcNow() + InventoryEvery;
                 }
                 if (settings.MachineScope && clock.GetUtcNow() >= nextUpdateCheck)
@@ -119,8 +122,12 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
     {
         var state = AgentState.Load(settings.StatePath)!;
         var policy = resp.PolicyVersion is { } p && p > (state.PolicyVersion ?? 0) ? p : state.PolicyVersion;
-        if (resp.NextIntervalSeconds == state.IntervalSeconds && resp.JitterPercent == state.JitterPercent && policy == state.PolicyVersion) return state;
-        var updated = state with { IntervalSeconds = resp.NextIntervalSeconds, JitterPercent = resp.JitterPercent, PolicyVersion = policy };
+        if (resp.NextIntervalSeconds == state.IntervalSeconds && resp.JitterPercent == state.JitterPercent && policy == state.PolicyVersion
+            && resp.WatchdogRestore == state.WatchdogRestore) return state;
+        var updated = state with
+        {
+            IntervalSeconds = resp.NextIntervalSeconds, JitterPercent = resp.JitterPercent, PolicyVersion = policy, WatchdogRestore = resp.WatchdogRestore,
+        };
         updated.Save(settings.StatePath);
         return updated;
     }
@@ -152,7 +159,8 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 var state = new AgentState(resp.DeviceId, resp.EnrollmentId, keyName, protection,
                     cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), resp.CertNotAfter,
                     resp.CaCertificatePem, resp.CommandSigningKeys, resp.Heartbeat.IntervalSeconds, resp.Heartbeat.JitterPercent,
-                    UpdateSigningKeys: resp.UpdateSigningKeys);
+                    UpdateSigningKeys: resp.UpdateSigningKeys,
+                    UnlockKeyProtected: resp.UnlockKey is { } uk ? LockHost.ProtectKey(Convert.FromBase64String(uk), settings.MachineScope) : null);
                 state.Save(settings.StatePath);
                 settings.DeleteEnrollToken();
                 LogEnrolled(log, resp.DeviceId, protection);
@@ -188,6 +196,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, TimeProvider c
                 EnrollmentId = resp.EnrollmentId, KeyName = keyName, KeyProtection = protection, CertNotAfter = resp.CertNotAfter,
                 CertThumbprint = cert.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256),
                 UpdateSigningKeys = resp.UpdateSigningKeys ?? old.UpdateSigningKeys,
+                UnlockKeyProtected = resp.UnlockKey is { } uk ? LockHost.ProtectKey(Convert.FromBase64String(uk), settings.MachineScope) : old.UnlockKeyProtected,
             }).Save(settings.StatePath);
             DeviceKey.Remove(old.CertThumbprint, settings.MachineScope);
             try { DeviceKey.Open(old.KeyName, old.KeyProtection, settings.MachineScope).Key.Delete(); }

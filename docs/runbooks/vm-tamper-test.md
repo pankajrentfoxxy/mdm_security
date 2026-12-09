@@ -8,7 +8,7 @@ reachable from the VM. An enrollment token for a registered test device. The MSI
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | `msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://<host>:5443/ ENROLL_TOKEN=<token> /qn` | Service *RentFoxxy Device Control Agent* running. Task Scheduler shows `RentFoxxy\RDC Watchdog` (SYSTEM, every 5 min). Device enrolls; first inventory creates the baseline (device page → *Hardware baseline*). |
+| 1 | `msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://<host>:5443/ ENROLL_TOKEN=<token> /qn` | Service *Devisafe Everywhere Agent* running. Task Scheduler shows `RentFoxxy\RDC Watchdog` (SYSTEM, every 5 min). Device enrolls; first inventory creates the baseline (device page → *Hardware baseline*). |
 | 2 | `reg query HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\RdcAgent` and `…\Network\RdcAgent` | Both exist, default value `Service`. |
 | 3 | As admin: `sc stop RdcAgent` | Within 5 min the watchdog starts it again. *Alerts* shows `service_stopped` (reason `scm_stop`) and `watchdog_restart` (`watchdog_started_service`), both signed, high. |
 | 4 | `sc config RdcAgent start= disabled` then `sc stop RdcAgent` | Within 5 min start type is automatic again and the service runs. Alert `watchdog_restart` with `watchdog_reenabled_service`. |

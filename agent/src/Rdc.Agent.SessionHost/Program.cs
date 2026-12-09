@@ -60,7 +60,8 @@ internal static partial class Program
                     switch (req["op"]?.GetValue<string>())
                     {
                         case "lock":
-                            var code = _locked ? "session_already_locked" : await WarnThenLockAsync(ui, req["warning_seconds"]?.GetValue<int>() ?? 60);
+                            var code = _locked ? "session_already_locked"
+                                : await WarnThenLockAsync(ui, req["warning_seconds"]?.GetValue<int>() ?? 60, req["message"]?.GetValue<string>());
                             await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = code });
                             break;
                         case "notice":
@@ -76,12 +77,14 @@ internal static partial class Program
         }
     }
 
-    private static Task<string> WarnThenLockAsync(SynchronizationContext ui, int seconds)
+    private static Task<string> WarnThenLockAsync(SynchronizationContext ui, int seconds, string? message)
     {
+        // Re-lock while restricted: no countdown (M3). Otherwise a visible warning first.
+        if (seconds <= 0) return Task.FromResult(LockWorkStation() ? "ok" : "internal_error");
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         ui.Post(_ =>
         {
-            var form = new LockWarning(seconds);
+            var form = new LockWarning(seconds, message ?? LockWarning.Message);
             form.FormClosed += (_, _) => done.TrySetResult(LockWorkStation() ? "ok" : "internal_error");
             form.Show();
             form.Activate();
@@ -117,7 +120,7 @@ internal sealed class LockWarning : Form
     private int _remaining;
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
 
-    public LockWarning(int seconds)
+    public LockWarning(int seconds, string text)
     {
         _remaining = seconds;
         Text = "RentFoxxy Device Control";
@@ -129,9 +132,9 @@ internal sealed class LockWarning : Form
         AutoSizeMode = AutoSizeMode.GrowAndShrink;
         Padding = new Padding(20);
         Font = new Font("Segoe UI", 11f);
-        AccessibleName = Message;
+        AccessibleName = text;
 
-        var message = new Label { Text = Message, AutoSize = true, MaximumSize = new Size(440, 0) };
+        var message = new Label { Text = text, AutoSize = true, MaximumSize = new Size(440, 0) };
         var countdown = new Label { AutoSize = true, Margin = new Padding(0, 12, 0, 12) };
         var lockNow = new Button { Text = "Lock now", AutoSize = true };
         lockNow.Click += (_, _) => Close();

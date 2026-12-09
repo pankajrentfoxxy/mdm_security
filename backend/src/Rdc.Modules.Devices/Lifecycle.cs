@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Rdc.Contracts;
 using Rdc.Platform;
+using Rdc.Platform.Crypto;
 using Rdc.Platform.Db;
 using Rdc.Platform.Http;
 using Rdc.Platform.Security;
@@ -30,6 +32,11 @@ internal static class LifecycleEndpoints
             .RequirePermission(Permission.LifecycleManage)
             .WithSummary("Start a reimage: revokes the certificate and cancels open commands. Re-enroll afterwards with a new token.");
         g.MapGet("/decommission", Current).Produces<DecommissionDto>().ProducesProblem(404).RequirePermission(Permission.DeviceRead);
+        g.MapGet("/decommission/certificate", Certificate).Produces<WipeCertificateDto>().ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.DeviceRead).WithSummary("The signed Devisafe wipe certificate of a completed decommission.");
+        app.MapGet("/v1/certificate-keys", async (IKms kms, CancellationToken ct) => TypedResults.Ok((await kms.GetPublicKeysAsync(KeyPurpose.CertificateSigning, ct))
+                .Select(k => new SigningKeyDto(k.KeyId, k.Algorithm, k.PublicKeySpkiBase64, k.NotBefore, k.NotAfter)).ToList()))
+            .PublicEndpoint().WithTags("Devices").WithSummary("Public keys that verify Devisafe wipe certificates.");
         g.MapPost("/decommission", RequestDecommission).Produces<DecommissionDto>(201).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
             .RequirePermission(Permission.DecommissionRequest).WithSummary("Record sanitisation and ask for independent verification.");
         g.MapPost("/decommission/verify", Verify).Produces<DecommissionDto>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409)
@@ -162,6 +169,42 @@ internal static class LifecycleEndpoints
             }, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Ok(Dto(r));
+    }
+
+    /// <summary>
+    /// The Devisafe wipe certificate is rebuilt from the completed record and signed on each request: the record is the source of truth,
+    /// the content is deterministic, and any copy verifies against /v1/certificate-keys. No stored blob can drift from the audit.
+    /// </summary>
+    private static async Task<IResult> Certificate(Guid id, RdcDbContext db, IKms kms, TenantContext tenant, CancellationToken ct)
+    {
+        var d = await db.Set<Device>().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (d is null) return Problems.Of(404, "device_not_found");
+        var r = await db.Set<DecommissionRecord>().Where(x => x.DeviceId == id && x.Status == "completed").OrderByDescending(x => x.CompletedAt).FirstOrDefaultAsync(ct);
+        if (r is null) return Problems.Of(409, "no_completed_decommission");
+        var body = new JsonObject
+        {
+            ["type"] = "devisafe.wipe_certificate.v1",
+            ["certificate_id"] = r.Id.ToString(),
+            ["tenant_id"] = tenant.TenantId?.ToString(),
+            ["device"] = new JsonObject
+            {
+                ["device_id"] = d.Id.ToString(), ["asset_id"] = d.RentfoxxyAssetId, ["serial_number"] = d.SerialNumber,
+                ["manufacturer"] = d.Manufacturer, ["model"] = d.Model,
+            },
+            ["sanitisation_method"] = r.SanitisationMethod,
+            ["evidence_ref"] = r.SanitisationEvidenceRef,
+            ["reason"] = r.Reason,
+            ["performed_by"] = r.PerformedBy.ToString(),
+            ["requested_at"] = r.RequestedAt,
+            ["verified_by"] = r.VerifiedBy?.ToString(),
+            ["verifier_note"] = r.VerifierNote,
+            ["completed_at"] = r.CompletedAt,
+            ["certificate_revoked_at"] = r.CertificateRevokedAt,
+            ["key_id"] = kms.KeyId(KeyPurpose.CertificateSigning),
+        };
+        var sig = await kms.SignAsync(KeyPurpose.CertificateSigning, Encoding.UTF8.GetBytes(Jcs.Canonicalize(body.ToJsonString())), ct);
+        body["signature"] = Convert.ToBase64String(sig);
+        return TypedResults.Ok(new WipeCertificateDto(body));
     }
 
     private static DecommissionDto Dto(DecommissionRecord r) => new(r.Id, r.DeviceId, r.Status, r.Reason, r.SanitisationMethod, r.SanitisationEvidenceRef,

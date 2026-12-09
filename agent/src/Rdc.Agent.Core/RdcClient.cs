@@ -49,6 +49,12 @@ public sealed class RdcClient(HttpClient http)
         return await resp.Content.ReadAsByteArrayAsync(ct);
     }
 
+    public async Task EscrowBitLockerAsync(BitLockerEscrowRequest req, CancellationToken ct)
+    {
+        using var resp = await http.PostAsJsonAsync("v1/agents/escrow/bitlocker", req, Wire.Json, ct);
+        if (!resp.IsSuccessStatusCode) await ReadAsync<JsonElement>(resp, ct);
+    }
+
     public async Task UpdateReportAsync(UpdateReport report, CancellationToken ct)
     {
         using var resp = await http.PostAsJsonAsync("v1/agents/update/report", report, Wire.Json, ct);

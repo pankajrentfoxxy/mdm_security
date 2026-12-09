@@ -85,9 +85,13 @@ public sealed record SigningKey(string KeyId, string Algorithm, string PublicKey
 public sealed record HeartbeatConfig(int IntervalSeconds, int JitterPercent);
 
 public sealed record EnrollResponse(Guid DeviceId, Guid EnrollmentId, string CertificatePem, string CaCertificatePem, DateTimeOffset CertNotAfter,
-    IReadOnlyList<SigningKey> CommandSigningKeys, HeartbeatConfig Heartbeat, IReadOnlyList<SigningKey>? UpdateSigningKeys = null);
+    IReadOnlyList<SigningKey> CommandSigningKeys, HeartbeatConfig Heartbeat, IReadOnlyList<SigningKey>? UpdateSigningKeys = null, string? UnlockKey = null);
 
-public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion);
+public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion, bool WatchdogRestore = true,
+    System.Text.Json.Nodes.JsonObject? LockControl = null);
+
+/// <summary>Never logged; sent only over mTLS (ADR-0022).</summary>
+public sealed record BitLockerEscrowRequest(string Volume, string ProtectorId, string RecoveryPassword);
 
 public sealed record AgentCommandsResponse(IReadOnlyList<System.Text.Json.Nodes.JsonObject> Commands);
 

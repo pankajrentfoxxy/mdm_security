@@ -22,6 +22,8 @@ internal static class CommandsRegistration
     {
         s.AddScoped<CommandMachine>();
         s.AddScoped<ICommandQueue, CommandQueue>();
+        s.AddScoped<ILockControl, LockControl>();
+        s.AddScoped<LockPolicy>();
         s.AddSingleton<CommandSignals>();
         s.AddSingleton<IBusSubscriber>(sp => sp.GetRequiredService<CommandSignals>());
         s.AddSingleton<ExpiryJob>();
@@ -47,6 +49,11 @@ internal static class Catalogue
         new CommandSpec("refresh_policy", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
         new CommandSpec("collect_health", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
         new CommandSpec("rotate_certificate", Sensitivity.Standard, Permission.CommandRequestRoutine, Day, 7 * Day),
+        // M3 (ADR-0022). A Vendor Lock waits up to 30 days for an offline device; one Security Approver with step-up approves it.
+        new CommandSpec("vendor_lock", Sensitivity.Sensitive, Permission.VendorLockRequest, 30 * Day, 30 * Day),
+        // Unlocking and disclosed check-in deadlines restrict nothing on their own: no approval, but only lock requesters may send them.
+        new CommandSpec("vendor_unlock", Sensitivity.Standard, Permission.VendorLockRequest, 7 * Day, 30 * Day),
+        new CommandSpec("set_checkin_deadline", Sensitivity.Standard, Permission.VendorLockRequest, 30 * Day, 30 * Day),
     }.ToDictionary(x => x.Type);
 
     public static int ApprovalsRequired(Sensitivity s) => s == Sensitivity.Sensitive ? 1 : 0;
@@ -179,8 +186,15 @@ internal sealed class CommandSignals : IBusSubscriber
         _waiters.GetOrAdd(deviceId, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task;
 }
 
-internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, TimeProvider clock) : ICommandQueue
+internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, IAuditLog audit, TimeProvider clock) : ICommandQueue
 {
+    public async Task OnLockEventAsync(Guid deviceId, string type, Guid? lockId, string? reason, DateTimeOffset at, CancellationToken ct = default)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await VendorLocks.OnAgentEventAsync(db, audit, deviceId, type, lockId, reason, at, ct);
+        await tx.CommitAsync(ct);
+    }
+
     private sealed record QcRow(Guid DeviceId, string State, DateTimeOffset CreatedAt);
 
     public async Task<IReadOnlyDictionary<Guid, (string State, DateTimeOffset RequestedAt)>> QcNoticesAsync(IReadOnlyCollection<Guid> deviceIds,

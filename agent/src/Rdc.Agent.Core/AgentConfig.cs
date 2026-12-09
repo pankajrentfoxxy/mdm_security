@@ -8,7 +8,7 @@ public sealed record AgentConfig(Uri AgentEndpoint)
 {
     /// <summary>Disclosed display name used for the Windows service and Programs and Features (no masquerading).</summary>
     public const string ServiceName = "RdcAgent";
-    public const string DisplayName = "RentFoxxy Device Control Agent";
+    public const string DisplayName = "Devisafe Everywhere Agent";
 
     public static AgentConfig Parse(string endpoint)
     {

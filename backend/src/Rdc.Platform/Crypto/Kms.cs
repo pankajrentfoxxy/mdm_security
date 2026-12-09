@@ -25,6 +25,8 @@ public enum KeyPurpose
     SecretWrap,
     /// <summary>Platform (M2, ADR-0019): signs agent update manifests. Agents receive its public keys at enrollment.</summary>
     UpdateSigning,
+    /// <summary>Platform (M3, decision M2-Q2): signs Devisafe wipe certificates. Public keys at /v1/certificate-keys.</summary>
+    CertificateSigning,
 }
 
 /// <summary>A KMS key: purpose plus owner tenant. <c>TenantId == null</c> means a platform key.</summary>

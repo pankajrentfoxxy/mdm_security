@@ -128,3 +128,17 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | M2-8 | Sanitisation methods: NIST 800-88 clear and purge, cryptographic erase, physical destruction, DeviceSure certified wipe. The evidence is a reference (e.g. a wipe report id), not a file. | Medium: M6 links DeviceSure wipe reports. |
 | M2-9 | The watchdog runs every 5 minutes as SYSTEM and re-enables a disabled agent service. This is acceptable because the device is vendor-owned and the agent is disclosed. | Medium: product/legal decision. |
 | M2-10 | NIC ids are HMAC-SHA256 of the MAC keyed with the device id; the MAC is never sent. | Low. |
+
+## Assumptions introduced in Phase M3
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| M3-1 | The notice period before a Vendor Lock is 72 hours after an executed payment or administrative notice. Lost and stolen are exempt. | Medium: legal review; one constant (`VendorLocks.NoticePeriod`). |
+| M3-2 | Unlock codes are 11 digits (10 plus a Luhn check digit), accepted within a counter window of 20. Temporary codes last 1–72 h. | Low. |
+| M3-3 | 5 free code attempts, then a back-off from 15 minutes doubling to 24 hours. | Low: constants. |
+| M3-4 | K_dev is DPAPI LocalMachine protected, not TPM-sealed, in M3. | Medium: M5 hardening. |
+| M3-5 | Finance may request Vendor Locks and issue unlock codes, but never approve them. | Medium: a product decision; RBAC cells. |
+| M3-6 | The check-in deadline is optional per device, 7–60 days, with warnings at 72 h and 24 h. | Low. |
+| M3-7 | The credential provider ships but is off by default (`LOCKPROVIDER`) until the VM runbook passes. Until then, offline codes cannot be entered on the device. | High for offline unlock: enable per model after the runbook. |
+| M3-8 | The watchdog restores only for warehouse and `rdc_only` devices, and is alert-only for co-managed and customer-MDM devices. Supersedes M2-9. | Low. |
+| M3-9 | Only a Security Approver verifies a decommission. The Devisafe wipe certificate is signed with a platform key, not the tenant's. | Low. |

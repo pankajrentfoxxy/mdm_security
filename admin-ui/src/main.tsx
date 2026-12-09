@@ -8,7 +8,7 @@ import './chart.css';
 import { userManager, startIdleTimer } from './auth';
 import { App } from './App';
 
-// Device Secure brand (docs/brand/tokens.css): teal-800 is the action colour (white text 5.7:1); 500 is for the logo only.
+// Devisafe Everywhere brand (docs/brand/tokens.css): teal-800 is the action colour (white text 5.7:1); 500 is for the logo only.
 const theme = createTheme({
   primaryColor: 'ds',
   primaryShade: 8,

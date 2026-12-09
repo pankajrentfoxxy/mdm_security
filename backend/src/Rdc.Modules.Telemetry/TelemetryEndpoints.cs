@@ -53,7 +53,8 @@ internal static class TelemetryEndpoints
     }
 
     private static async Task<IResult> PostHeartbeat(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,
-        ICustomerDirectory customers, IPolicyQuery policies, ICommandQueue commands, IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
+        ICustomerDirectory customers, IPolicyQuery policies, ICommandQueue commands, ILockControl lockControl, IOptions<HeartbeatOptions> hb, TimeProvider clock,
+        CancellationToken ct)
     {
         var (body, error) = await SchemaGate.ReadAsync(request, ct);
         if (error is not null) return error;
@@ -70,7 +71,10 @@ internal static class TelemetryEndpoints
         var terms = dev?.ActiveContractId is { } contractId ? await customers.GetContractAsync(contractId, ct) : null;
         var policy = await policies.EffectiveAsync(id.DeviceId, terms?.CustomerId, ct);
         var interval = policy.HeartbeatIntervalSeconds is { } s ? Math.Clamp(s, 300, 900) : hb.Value.EffectiveIntervalSeconds;
-        return TypedResults.Ok(new HeartbeatResponse(interval, hb.Value.JitterPercent, await commands.HasPendingAsync(id.DeviceId, ct), policy.Epoch));
+        // In the warehouse or with an RDC-only customer the watchdog restores the agent; with customer IT involved it only reports.
+        var restore = terms is null || terms.ManagementModel == "rdc_only";
+        return TypedResults.Ok(new HeartbeatResponse(interval, hb.Value.JitterPercent, await commands.HasPendingAsync(id.DeviceId, ct), policy.Epoch, restore,
+            await lockControl.CurrentStatementAsync(ct)));
     }
 
     private static Heartbeat ToEntity(JsonElement body, Guid deviceId, DateTimeOffset receivedAt)

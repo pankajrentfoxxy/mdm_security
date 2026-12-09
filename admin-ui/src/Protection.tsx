@@ -121,7 +121,7 @@ export function DeviceProtection({ device, perms }: { device: Schemas['DeviceDet
     <SimpleGrid cols={{ base: 1, md: 2 }}>
       <Paper withBorder p="md">
         <Title order={5} mb="xs">Protection checklist (read-only)</Title>
-        <Text size="xs" c="dimmed" mb="xs">Reported by the agent. Device Secure never turns these off; a regression raises an alert.</Text>
+        <Text size="xs" c="dimmed" mb="xs">Reported by the agent. Devisafe Everywhere never turns these off; a regression raises an alert.</Text>
         <List spacing={6}>
           <Check ok={vols.length ? vols.every((v) => v.protection === 'on') : null} text={`BitLocker: ${vols.map((v) => `${v.mount_point} ${v.protection}`).join(', ') || 'unknown'}`} />
           <Check ok={inv?.secure_boot ? inv.secure_boot === 'enabled' : null} text={`Secure Boot: ${inv?.secure_boot ?? 'unknown'}`} />

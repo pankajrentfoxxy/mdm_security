@@ -45,13 +45,13 @@ internal static class CommandEndpoints
 
     /// <summary>The policy check (spec "Command pipeline"). Runs at request and again at approval: flags may change in between.</summary>
     private static async Task<(string Code, string Detail)?> PolicyCheckAsync(Command c, IDeviceRegistry devices, ICustomerDirectory customers,
-        IPolicyQuery policies, INotices notices, CancellationToken ct)
+        IPolicyQuery policies, INotices notices, LockPolicy lockPolicy, CancellationToken ct)
     {
         var d = await devices.FindAsync(c.DeviceId, ct);
         if (d is null) return ("device_not_found", "Unknown device.");
         if (d.CurrentEnrollmentId is null) return ("device_not_enrolled", "The device has no active enrollment.");
         if (d.LifecycleState is "decommissioned" or "returned" or "reimaging") return ("device_not_active", $"Device is {d.LifecycleState}.");
-        if (c.Type is not ("session_lock" or "show_notice")) return null;
+        if (c.Type is not ("session_lock" or "show_notice" or "vendor_lock" or "vendor_unlock" or "set_checkin_deadline")) return null;
 
         if (c.Type == "show_notice" && JsonNode.Parse(c.Payload)!["category"]!.GetValue<string>() == "qc_test")
             return InWarehouse.Contains(d.LifecycleState) ? null : ("not_in_warehouse", "The QC test notice is only for devices not yet dispatched.");
@@ -75,12 +75,12 @@ internal static class CommandEndpoints
         if (!terms.LockAllowed) return ("lock_not_allowed", $"Lock is not allowed for {terms.CustomerName} (customer/contract flag).");
         var policy = await policies.EffectiveAsync(c.DeviceId, terms.CustomerId, ct);
         if (!policy.LockAllowed) return ("lock_disabled_by_policy", "A published policy disables lock for this device.");
-        if (d.BusinessCritical && !c.BusinessCriticalAcknowledged)
+        if (c.Type is "session_lock" or "vendor_lock" && d.BusinessCritical && !c.BusinessCriticalAcknowledged)
             return ("business_critical_ack_required", "The device is marked business-critical; acknowledge the impact to request a lock.");
-        return null;
+        return c.Type is "session_lock" ? null : await lockPolicy.CheckAsync(c, d, terms, ct);
     }
 
-    private static string Label(string type) => type == "show_notice" ? "A notice" : "Lock";
+    private static string Label(string type) => type switch { "show_notice" => "A notice", "set_checkin_deadline" => "A check-in deadline", _ => "Lock" };
 
     private static NoticeContext Context(DeviceRef d, ContractTerms? t) => new(d.AssetId, t?.CustomerName, t?.ErpContractId, t?.SupportContact);
 
@@ -96,9 +96,9 @@ internal static class CommandEndpoints
 
     private static async Task<IResult> Request(Guid id, CreateCommandRequest req, RdcDbContext db, ActorContext actor, CommandMachine machine,
         IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, ISecurityEvents security,
-        TimeProvider clock, CancellationToken ct)
+        LockPolicy lockPolicy, TimeProvider clock, CancellationToken ct)
     {
-        var result = await RequestCoreAsync(id, req, db, actor, machine, devices, customers, policies, notices, outbox, clock, ct);
+        var result = await RequestCoreAsync(id, req, db, actor, machine, devices, customers, policies, notices, outbox, lockPolicy, clock, ct);
         if (actor.UserId is { } user)
         {
             var since = clock.GetUtcNow().AddHours(-1);
@@ -113,7 +113,8 @@ internal static class CommandEndpoints
     }
 
     private static async Task<IResult> RequestCoreAsync(Guid id, CreateCommandRequest req, RdcDbContext db, ActorContext actor, CommandMachine machine,
-        IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, TimeProvider clock, CancellationToken ct)
+        IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, LockPolicy lockPolicy, TimeProvider clock,
+        CancellationToken ct)
     {
         var type = req.Type?.Trim() ?? "";
         if (Catalogue.IsWipe(type)) return Problems.Of(501, "not_supported", "Wipe is not part of the MVP.");
@@ -126,6 +127,10 @@ internal static class CommandEndpoints
             if (req.Payload is not { Count: 1 } p || !Guid.TryParse(p["template_id"]?.GetValue<string>(), out var tid))
                 return Problems.Of(400, "invalid_payload", "show_notice takes exactly {\"template_id\": \"<uuid>\"}.");
             templateId = tid;
+        }
+        else if (type is "vendor_lock" or "vendor_unlock" or "set_checkin_deadline")
+        {
+            if (LockPayloadError(type, req) is { } bad) return Problems.Of(400, bad.Code, bad.Detail);
         }
         else if (req.Payload is { Count: > 0 }) return Problems.Of(400, "invalid_payload", $"{type} takes no payload.");
         var expiresIn = req.ExpiresInSeconds is { } secs ? TimeSpan.FromSeconds(secs) : spec.DefaultExpiry;
@@ -146,29 +151,71 @@ internal static class CommandEndpoints
             if (notice is null) return Problems.Of(422, "policy_denied", $"{error}: only published (approved) templates can be sent.");
             if (notice.Category == "payment") sensitivity = Sensitivity.Sensitive;
         }
-        return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, clock, ct, id, type, req.Reason.Trim(), sensitivity,
-            expiresIn, req.BusinessCriticalAcknowledged, notice);
+        Guid? commandId = null;
+        string? payload = null;
+        if (type is "vendor_lock")
+        {
+            // The lock tile text is built here, from the tenant and contract, never from the requester (like notices).
+            commandId = Guid.CreateVersion7();
+            var terms = device.ActiveContractId is { } k ? await customers.GetContractAsync(k, ct) : null;
+            var vendor = await lockPolicy.TenantAsync(ct);
+            var category = req.Payload!["reason_category"]!.GetValue<string>();
+            payload = new JsonObject
+            {
+                ["lock_id"] = commandId.Value.ToString(), ["reason_category"] = category,
+                ["display"] = VendorLocks.Display(vendor?.DisplayName ?? "Your vendor", terms?.SupportContact ?? vendor?.SupportContact, device.AssetId, category),
+            }.ToJsonString();
+        }
+        else if (type is "vendor_unlock" or "set_checkin_deadline") payload = req.Payload!.ToJsonString();
+        return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, lockPolicy, clock, ct, id, type, req.Reason.Trim(), sensitivity,
+            expiresIn, req.BusinessCriticalAcknowledged, notice, payload, commandId,
+            type == "vendor_lock" ? req.Payload!["evidence_ref"]?.GetValue<string>() : null);
+    }
+
+    private static (string Code, string Detail)? LockPayloadError(string type, CreateCommandRequest req)
+    {
+        var p = req.Payload ?? [];
+        string? Str(string n) => p[n] is JsonValue v && v.TryGetValue<string>(out var x) ? x : null;
+        switch (type)
+        {
+            case "vendor_lock":
+                if (req.Reason.Trim().Length < VendorLocks.MinReason) return ("reason_required", "A Vendor Lock needs a reason of at least 20 characters.");
+                if (Str("reason_category") is not { } cat || !VendorLocks.Categories.Contains(cat))
+                    return ("invalid_payload", "vendor_lock takes {\"reason_category\": non_payment|non_return|lost|stolen|contract_breach|other, \"evidence_ref\"?: string}.");
+                if (p.Any(kv => kv.Key is not ("reason_category" or "evidence_ref")) || (p["evidence_ref"] is { } e && (Str("evidence_ref")?.Length ?? 999) > 200))
+                    return ("invalid_payload", "vendor_lock takes only reason_category and an optional evidence_ref (≤ 200 characters).");
+                return null;
+            case "vendor_unlock":
+                return p.Count == 1 && Guid.TryParse(Str("lock_id"), out _) ? null : ("invalid_payload", "vendor_unlock takes exactly {\"lock_id\": \"<uuid>\"}.");
+            default: // set_checkin_deadline
+                if (p.Count != 1 || !p.ContainsKey("checkin_deadline_days")) return ("invalid_payload", "set_checkin_deadline takes {\"checkin_deadline_days\": 7–60 | null}.");
+                if (p["checkin_deadline_days"] is null) return null;
+                return p["checkin_deadline_days"] is JsonValue d && d.TryGetValue<int>(out var days) && days is >= 7 and <= 60
+                    ? null : ("invalid_payload", "checkin_deadline_days must be 7–60, or null to remove the deadline.");
+        }
     }
 
     /// <summary>QC "test notice OK": a fixed notice to a device still in RentFoxxy's hands. Operations runs it as part of QC.</summary>
     private static async Task<IResult> QcTestNotice(Guid id, RdcDbContext db, ActorContext actor, CommandMachine machine, IDeviceRegistry devices,
-        ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, TimeProvider clock, CancellationToken ct)
+        ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, LockPolicy lockPolicy, TimeProvider clock, CancellationToken ct)
     {
         if (actor.Type != ActorType.User || actor.UserId is null) return Problems.Of(403, "automation_not_allowed");
         var device = await devices.FindAsync(id, ct);
         if (device is null) return Problems.Of(404, "device_not_found");
-        return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, clock, ct, id, "show_notice",
+        return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, lockPolicy, clock, ct, id, "show_notice",
             "QC test notice during provisioning", Sensitivity.Standard, TimeSpan.FromHours(1), false, notices.QcTestNotice(Context(device, null)));
     }
 
     private static async Task<IResult> CreateAsync(RdcDbContext db, ActorContext actor, CommandMachine machine, IDeviceRegistry devices,
-        ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, TimeProvider clock, CancellationToken ct,
-        Guid deviceId, string type, string reason, Sensitivity sensitivity, TimeSpan expiresIn, bool businessCriticalAck, RenderedNotice? notice)
+        ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, LockPolicy lockPolicy, TimeProvider clock, CancellationToken ct,
+        Guid deviceId, string type, string reason, Sensitivity sensitivity, TimeSpan expiresIn, bool businessCriticalAck, RenderedNotice? notice,
+        string? payload = null, Guid? commandId = null, string? evidenceRef = null)
     {
         var now = clock.GetUtcNow();
         var c = new Command
         {
-            CorrelationId = actor.CorrelationId, DeviceId = deviceId, Type = type, Payload = notice is null ? "{}" : NoticePayload(notice), Reason = reason,
+            Id = commandId ?? Guid.CreateVersion7(),
+            CorrelationId = actor.CorrelationId, DeviceId = deviceId, Type = type, Payload = payload ?? (notice is null ? "{}" : NoticePayload(notice)), Reason = reason,
             RequestedBy = actor.UserId!.Value, Sensitivity = sensitivity, Nonce = CommandMachine.NewNonce(), CreatedAt = now,
             ExpiresAt = DateTimeOffset.FromUnixTimeSeconds((now + expiresIn).ToUnixTimeSeconds()), // whole seconds: the signed wire format
             BusinessCriticalAcknowledged = businessCriticalAck,
@@ -176,13 +223,24 @@ internal static class CommandEndpoints
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await machine.StartAsync(c, ct);
         if (notice is not null) await notices.RecordAsync(c.Id, notice, ct);
-        if (await PolicyCheckAsync(c, devices, customers, policies, notices, ct) is { } denied)
+        if (await PolicyCheckAsync(c, devices, customers, policies, notices, lockPolicy, ct) is { } denied)
         {
             await machine.RejectAsync(c, denied.Code, denied.Detail, ct);
             await tx.CommitAsync(ct);
             return Problems.Of(422, "policy_denied", $"{denied.Code}: {denied.Detail} (recorded as rejected command {c.Id})");
         }
         await machine.MoveAsync(c, CommandState.PolicyChecked, null, ct);
+        // Only a request that passed the policy check becomes a lock (rejections stay visible as rejected commands).
+        if (type == "vendor_lock")
+        {
+            var p = JsonNode.Parse(c.Payload)!;
+            db.Set<VendorLock>().Add(new VendorLock
+            {
+                Id = c.Id, DeviceId = deviceId, ReasonCategory = p["reason_category"]!.GetValue<string>(), RequestedBy = c.RequestedBy, CreatedAt = now,
+                EvidenceRef = evidenceRef,
+            });
+            await db.SaveChangesAsync(ct);
+        }
         if (Catalogue.ApprovalsRequired(c.Sensitivity) > 0)
             await machine.MoveAsync(c, CommandState.AwaitingApproval, null, ct);
         else
@@ -232,8 +290,8 @@ internal static class CommandEndpoints
         db.Set<Command>().FromSql($"SELECT * FROM commands WHERE id = {id} FOR UPDATE").FirstOrDefaultAsync(ct);
 
     private static async Task<IResult> Approve(Guid id, ApprovalRequest req, RdcDbContext db, ActorContext actor, CommandMachine machine,
-        IApprovalStore approvals, IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, TimeProvider clock,
-        CancellationToken ct)
+        IApprovalStore approvals, IDeviceRegistry devices, ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, LockPolicy lockPolicy,
+        TimeProvider clock, CancellationToken ct)
     {
         if (req.Decision is not ("approved" or "rejected")) return Problems.Of(400, "invalid_decision", "decision: approved|rejected.");
         if (req.Decision == "rejected" && (string.IsNullOrWhiteSpace(req.Comment) || req.Comment.Trim().Length < 10))
@@ -259,7 +317,7 @@ internal static class CommandEndpoints
         else if ((await approvals.ListAsync(id, ct)).Count(a => a.Approved) >= Catalogue.ApprovalsRequired(c.Sensitivity))
         {
             await machine.MoveAsync(c, CommandState.Approved, req.Comment?.Trim(), ct);
-            if (await PolicyCheckAsync(c, devices, customers, policies, notices, ct) is { } denied)
+            if (await PolicyCheckAsync(c, devices, customers, policies, notices, lockPolicy, ct) is { } denied)
                 await machine.RejectAsync(c, denied.Code, "At approval: " + denied.Detail, ct);
             else
                 await machine.SignAndQueueAsync(c, ct);
@@ -409,6 +467,10 @@ internal static class AgentCommandEndpoints
         if (c.Type == "show_notice" && body.TryGetProperty("shown_at", out var shown) && shown.ValueKind == JsonValueKind.String)
             await notices.MarkShownAsync(id, shown.GetDateTimeOffset(), ct);
         await machine.MoveAsync(c, executed ? CommandState.Executed : CommandState.Failed, executed ? null : code, ct);
+        if (executed && c.Type == "vendor_lock")
+            await VendorLocks.OnAgentEventAsync(db, audit, c.DeviceId, "vendor_lock_applied", c.Id, null, c.ExecutedAt.Value, ct);
+        if (executed && c.Type == "vendor_unlock")
+            await VendorLocks.EndAsync(db, audit, JsonNode.Parse(c.Payload)!["lock_id"]!.GetValue<Guid>(), "online_unlock", c.ExecutedAt.Value, ct);
         await tx.CommitAsync(ct);
         return TypedResults.Ok(new { state = Snake.ToSnake(c.State.ToString()) });
     }

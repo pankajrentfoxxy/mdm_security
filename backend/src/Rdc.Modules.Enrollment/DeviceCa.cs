@@ -52,7 +52,7 @@ public sealed class DeviceCa
             throw new InvalidOperationException($"Platform root CA certificate not found at {_o.RootCertificatePath}. See docs/runbooks/device-ca.md.");
         var key = new KeyRef(KeyPurpose.PlatformRootCa);
         var gen = new KmsSignatureGenerator(_kms, key, Spki(key));
-        var name = new X500DistinguishedName("CN=Device Secure Platform Root CA (DEV), O=Device Secure");
+        var name = new X500DistinguishedName("CN=Devisafe Everywhere Platform Root CA (DEV), O=Devisafe Everywhere");
         var req = new CertificateRequest(name, gen.PublicKey, HashAlgorithmName.SHA256);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 1, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
@@ -83,7 +83,7 @@ public sealed class DeviceCa
     {
         var key = KeyRef.Tenant(KeyPurpose.DeviceCa, t.Id);
         var pub = new KmsSignatureGenerator(_kms, key, Spki(key)).PublicKey;
-        var name = new X500DistinguishedName($"CN=Device Secure Device CA {t.Slug}, O={TenantPrefix}{t.Id}");
+        var name = new X500DistinguishedName($"CN=Devisafe Everywhere Device CA {t.Slug}, O={TenantPrefix}{t.Id}");
         var req = new CertificateRequest(name, pub, HashAlgorithmName.SHA256);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));

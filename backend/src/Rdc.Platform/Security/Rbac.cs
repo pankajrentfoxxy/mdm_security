@@ -37,6 +37,14 @@ public enum Permission
     SystemConfig,
     /// <summary>Tenant admin: approve a platform support grant into this tenant.</summary>
     SupportGrantApprove,
+    /// <summary>M3 (ADR-0022): request vendor_lock / vendor_unlock and set a check-in deadline. Approval is still CommandApprove.</summary>
+    VendorLockRequest,
+    /// <summary>M3: issue a permanent or temporary unlock code for a lock (step-up, reason, audited).</summary>
+    UnlockCodeIssue,
+    /// <summary>M3: issue a per-device technician recovery code that ends any restriction (step-up, reason, audited).</summary>
+    RecoveryCodeIssue,
+    /// <summary>M3: read and store escrowed BitLocker recovery keys and BIOS supervisor passwords (reveal needs step-up).</summary>
+    SecretEscrowRead,
     // Platform (operator) permissions. Only roles held in the platform tenant carry them.
     PlatformTenantsRead,
     PlatformTenantsManage,
@@ -44,6 +52,8 @@ public enum Permission
     PlatformAuditRead,
     /// <summary>M2: upload, promote, pause and kill agent releases.</summary>
     PlatformReleasesManage,
+    /// <summary>M3: the signed fleet-wide Vendor Lock kill switch.</summary>
+    PlatformLockKillSwitch,
 }
 
 /// <summary>
@@ -70,18 +80,19 @@ public static class Rbac
         [
             Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.DeviceRegister,
             Permission.EnrollmentTokenCreate, Permission.QcSignOff, Permission.LifecycleManage,
-            Permission.DecommissionRequest, Permission.DecommissionVerify, Permission.CommandRead, Permission.PolicyRead,
+            Permission.DecommissionRequest, Permission.CommandRead, Permission.PolicyRead,
             Permission.ContractRead, Permission.RecoveryRead, Permission.RecoveryWrite, Permission.SecurityEventRead,
             Permission.ErpSyncRead, Permission.ErpSyncManage,
         ],
         [Role.Finance] =
         [
-            Permission.SelfRead, Permission.FleetRead, Permission.ContractRead, Permission.RecoveryRead, Permission.RecoveryWrite,
+            Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.ContractRead, Permission.RecoveryRead, Permission.RecoveryWrite,
+            Permission.CommandRead, Permission.CommandRequestRoutine, Permission.VendorLockRequest, Permission.UnlockCodeIssue,
         ],
         [Role.SecurityAdmin] =
         [
             Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.CommandRead,
-            Permission.CommandRequestRoutine, Permission.CommandRequestSensitive, Permission.PolicyRead,
+            Permission.CommandRequestRoutine, Permission.CommandRequestSensitive, Permission.VendorLockRequest, Permission.UnlockCodeIssue, Permission.PolicyRead,
             Permission.PolicyDraft, Permission.TemplateDraft, Permission.ContractRead, Permission.RecoveryRead,
             Permission.SecurityEventRead, Permission.SecurityEventManage, Permission.AuditRead,
         ],
@@ -90,7 +101,7 @@ public static class Rbac
             Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.CommandRead, Permission.CommandApprove,
             Permission.PolicyRead, Permission.PolicyPublish, Permission.TemplatePublish, Permission.CustomerFlagsManage,
             Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead, Permission.SecurityEventManage,
-            Permission.AuditRead, Permission.DecommissionVerify,
+            Permission.AuditRead, Permission.DecommissionVerify, Permission.UnlockCodeIssue, Permission.RecoveryCodeIssue, Permission.SecretEscrowRead,
         ],
         [Role.TenantAdmin] =
         [
@@ -111,6 +122,7 @@ public static class Rbac
         [
             Permission.SelfRead, Permission.UsersRead, Permission.RolesManage, Permission.PlatformTenantsRead, Permission.PlatformTenantsManage,
             Permission.PlatformSupportRequest, Permission.PlatformAuditRead, Permission.AuditRead, Permission.PlatformReleasesManage,
+            Permission.PlatformLockKillSwitch,
         ],
         [Role.PlatformSupport] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformSupportRequest],
         [Role.PlatformCompliance] = [Permission.SelfRead, Permission.PlatformTenantsRead, Permission.PlatformAuditRead, Permission.AuditRead],

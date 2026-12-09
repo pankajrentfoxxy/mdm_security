@@ -26,6 +26,8 @@ internal enum SecurityEventType
     AgentUninstalled, WatchdogRestart, SafeModeBoot, UpdateRolledBack,
     /// <summary>M2 (ADR-0018): from inventory v2 against the component baseline and the previous snapshot.</summary>
     ComponentChanged, BitlockerOff, SecureBootOff, DefenderOff, FirewallOff, JoinStateChanged, DiskHealthFailing, BatteryHealthFailing,
+    /// <summary>M3 (ADR-0022): Vendor Lock signals from the agent.</summary>
+    VendorLockApplied, UnlockCodeUsed, UnlockCodeFailed, UnlockBackoff, LockBypassSuspected, CheckinRestricted, CheckinCleared,
     /// <summary>M2: one user requested 10+ sensitive commands within an hour (S21).</summary>
     MassAction,
 }

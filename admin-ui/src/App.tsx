@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, AppShell, Badge, Button, Group, Image, Loader, NavLink, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { LockKillSwitch } from './VendorLock';
 import { DeviceDetail, DeviceList, QcScreen } from './Devices';
 import { CommandCenter, CommandDetail } from './Commands';
 import { FleetOverview, PolicyManager } from './Fleet';
@@ -14,7 +15,7 @@ import { ErpSync } from './Erp';
 import { AuditExport, UserActions, BreakGlassPanel } from './Admin';
 import { OperatorConsole, OrganisationSettings, roleLabel, Setup, SignIn, SupportAccess, SupportBanner, TenantSwitcher } from './Tenancy';
 
-type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'alerts' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users' | 'tenants' | 'releases' | 'support' | 'org';
+type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'alerts' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users' | 'tenants' | 'releases' | 'support' | 'org' | 'killswitch';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -40,7 +41,7 @@ export function App() {
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
           <Group gap="sm">
-            <Image src="/device-secure-logo.svg" alt="Device Secure" h={30} w="auto" />
+            <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" h={30} w="auto" />
             {me.data && <TenantSwitcher me={me.data} />}
           </Group>
           <Group>
@@ -65,6 +66,7 @@ export function App() {
         {perms.has('system_config') && <NavLink label="Organisation" active={page === 'org'} onClick={() => setPage('org')} />}
         {perms.has('platform_tenants_read') && <NavLink label="Tenants" active={page === 'tenants'} onClick={() => setPage('tenants')} />}
         {perms.has('platform_releases_manage') && <NavLink label="Agent releases" active={page === 'releases'} onClick={() => setPage('releases')} />}
+        {perms.has('platform_lock_kill_switch') && <NavLink label="Lock kill switch" active={page === 'killswitch'} onClick={() => setPage('killswitch')} />}
       </AppShell.Navbar>
       <AppShell.Main>
         {me.isLoading && <Loader />}
@@ -78,6 +80,7 @@ export function App() {
         {me.data && page === 'fleet' && <FleetOverview />}
         {me.data && page === 'alerts' && <Alerts perms={perms} onOpenDevice={(id) => { setDeviceId(id); setPage('devices'); }} />}
         {me.data && page === 'releases' && <AgentReleases />}
+        {me.data && page === 'killswitch' && <LockKillSwitch />}
         {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} perms={perms} onBack={() => setDeviceId(null)} />}
         {me.data && page === 'commands' && !commandId && <CommandCenter onOpen={setCommandId} />}
         {me.data && page === 'commands' && commandId && <CommandDetail id={commandId} me={me.data} perms={perms} onBack={() => setCommandId(null)} />}
@@ -96,7 +99,7 @@ function Home({ me }: { me: Schemas['MeDto'] }) {
   return (
     <Stack>
       <Title order={3}>Signed in as {me.display_name}</Title>
-      {me.tenant && <Text>{me.tenant.is_platform ? 'Device Secure platform' : me.tenant.display_name}</Text>}
+      {me.tenant && <Text>{me.tenant.is_platform ? 'Devisafe Everywhere platform' : me.tenant.display_name}</Text>}
       <Text size="sm" c="dimmed">Data as of {formatIst(me.as_of)}</Text>
       <Group>{me.roles.map((r) => <Badge key={r}>{roleLabel(r)}</Badge>)}</Group>
     </Stack>

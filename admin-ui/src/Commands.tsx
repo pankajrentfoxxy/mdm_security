@@ -256,6 +256,12 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
           ) : (
             <Stack>
               <Text size="sm">Check the device, customer and reason. Approving signs the command and sends it to the device. A fresh MFA sign-in is required.</Text>
+              {c.type === 'vendor_lock' && (
+                <Alert color="red" title="Vendor Lock">
+                  Approving locks this laptop until an unlock code is entered or an online unlock is sent. Check the contract, the notice already shown and
+                  the evidence. The server re-checks the Protect plan, disclosure and 72-hour notice period before sending.
+                </Alert>
+              )}
               <Textarea label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.currentTarget.value)} autosize />
               {decide.error && <StepUpHint error={decide.error} />}
               <Group>

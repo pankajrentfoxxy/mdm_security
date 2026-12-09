@@ -8,6 +8,7 @@ import { ErrorBox } from './ErrorBox';
 import { HeartbeatTimeline } from './HeartbeatTimeline';
 import { RequestCommand } from './Commands';
 import { DeviceProtection } from './Protection';
+import { DeviceEscrow, DeviceLocks } from './VendorLock';
 import { formatIst } from './time';
 
 // Neutral wording only: presence describes missed heartbeats, never theft or intent.
@@ -149,6 +150,10 @@ export function DeviceDetail({ id, perms, onBack }: { id: string; perms: Set<str
       )}
 
       <DeviceProtection device={d} perms={perms} />
+      <SimpleGrid cols={{ base: 1, md: 2 }}>
+        <DeviceLocks device={d} perms={perms} />
+        <DeviceEscrow device={d} perms={perms} />
+      </SimpleGrid>
 
       <Paper withBorder p="md">
         <Title order={5} mb="xs">Heartbeats, last 48 hours</Title>

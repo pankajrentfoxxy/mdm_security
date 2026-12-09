@@ -247,6 +247,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/certificate-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public keys that verify Devisafe wipe certificates. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SigningKeyDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/{id}/update-settings": {
         parameters: {
             query?: never;
@@ -301,6 +337,53 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/escrow/bitlocker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The agent's BitLocker numerical recovery password for one volume protector. Stored wrapped; never returned to agents. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["BitLockerEscrowRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -2166,6 +2249,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/{id}/decommission/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed Devisafe wipe certificate of a completed decommission. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipeCertificateDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/{id}/decommission/verify": {
         parameters: {
             query?: never;
@@ -2760,6 +2899,174 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/escrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What is escrowed for this device (no secret values). */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EscrowedSecretDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/escrow/{secretId}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal one escrowed secret. Step-up, reason, audited. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    secretId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RevealSecretRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevealedSecretDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/escrow/bios-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate and escrow a BIOS supervisor password to set with the OEM tool (docs/runbooks/bios-password.md). Shown once here. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["NewBiosPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RevealedSecretDto"];
+                    };
                 };
                 /** @description Bad Request */
                 400: {
@@ -3884,6 +4191,250 @@ export interface paths {
                 };
                 /** @description Not Found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/locks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VendorLockDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/locks/{lockId}/unlock-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a permanent or temporary (1–72 h) unlock code. Shown once; only its counter is stored. The agent verifies it offline. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    lockId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IssueUnlockCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UnlockCodeIssuedDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Issue a technician recovery code: ends any restriction on this device (vendor lock or check-in deadline). */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IssueRecoveryCodeRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UnlockCodeIssuedDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/platform/lock-kill-switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LockKillSwitchDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Signed fleet-wide kill switch. Active: every agent drops the sign-in filter and stops enforcing restriction until it is lifted. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetLockKillSwitchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LockKillSwitchDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5655,6 +6206,11 @@ export interface components {
             prev_hash: string;
             hash: string;
         };
+        BitLockerEscrowRequest: {
+            volume: string;
+            protector_id: string;
+            recovery_password: string;
+        };
         BreakGlassActivationDto: {
             /** Format: uuid */
             id: string;
@@ -5995,6 +6551,7 @@ export interface components {
             command_signing_keys: components["schemas"]["SigningKeyDto"][];
             heartbeat: components["schemas"]["HeartbeatConfigDto"];
             update_signing_keys?: null | components["schemas"]["SigningKeyDto"][];
+            unlock_key?: null | string;
         };
         EnrollmentDto: {
             /** Format: uuid */
@@ -6066,6 +6623,18 @@ export interface components {
             crm_configured: boolean;
             /** Format: date-time */
             as_of: string;
+        };
+        EscrowedSecretDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            ref: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uuid */
+            created_by: null | string;
+            /** Format: date-time */
+            superseded_at: null | string;
         };
         FleetSummaryDto: {
             /** Format: int32 */
@@ -6149,6 +6718,9 @@ export interface components {
             pending_commands: boolean;
             /** Format: int32 */
             policy_version: null | number;
+            /** @default true */
+            watchdog_restore: boolean;
+            lock_control?: null | components["schemas"]["JsonObject"];
         };
         IdentityProviderDto: {
             /** Format: uuid */
@@ -6163,6 +6735,15 @@ export interface components {
         InviteOwnerRequest: {
             email: string;
             display_name: string;
+            reason: string;
+        };
+        IssueRecoveryCodeRequest: {
+            reason: string;
+        };
+        IssueUnlockCodeRequest: {
+            kind: string;
+            /** Format: int32 */
+            valid_hours: null | number;
             reason: string;
         };
         JsonArray: unknown[];
@@ -6187,6 +6768,16 @@ export interface components {
         };
         LifecycleActionRequest: {
             reason: string;
+        };
+        LockKillSwitchDto: {
+            /** Format: int32 */
+            seq: number;
+            active: boolean;
+            reason: null | string;
+            /** Format: uuid */
+            set_by: null | string;
+            /** Format: date-time */
+            set_at: null | string;
         };
         LoginRequest: {
             organisation: string;
@@ -6240,6 +6831,10 @@ export interface components {
             /** Format: date-time */
             reviewed_at: null | string;
             review_note: null | string;
+        };
+        NewBiosPasswordRequest: {
+            oem: string;
+            reason: string;
         };
         NoticeDto: {
             /** Format: uuid */
@@ -6433,6 +7028,13 @@ export interface components {
             target_tenant_id: string;
             reason: string;
         };
+        RevealSecretRequest: {
+            reason: string;
+        };
+        RevealedSecretDto: {
+            secret: components["schemas"]["EscrowedSecretDto"];
+            value: string;
+        };
         RevokeRoleRequest: {
             reason: string;
         };
@@ -6479,6 +7081,10 @@ export interface components {
             /** Format: int32 */
             tenant_count: number;
             tenant_ids: string[];
+        };
+        SetLockKillSwitchRequest: {
+            active: boolean;
+            reason: string;
         };
         SetUserStatusRequest: {
             status: string;
@@ -6557,6 +7163,26 @@ export interface components {
              */
             offline_alert_days: number;
         };
+        UnlockCodeDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: int32 */
+            counter: number;
+            /** Format: int32 */
+            valid_hours: null | number;
+            /** Format: uuid */
+            issued_by: string;
+            reason: string;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date-time */
+            used_at: null | string;
+        };
+        UnlockCodeIssuedDto: {
+            code: string;
+            issued: components["schemas"]["UnlockCodeDto"];
+        };
         UpdateDeviceRequest: {
             manufacturer: null | string;
             model: null | string;
@@ -6602,9 +7228,31 @@ export interface components {
             last_auth_at: null | string;
             roles: components["schemas"]["RoleAssignmentDto"][];
         };
+        VendorLockDto: {
+            /** Format: uuid */
+            id: string;
+            reason_category: string;
+            reason: string;
+            evidence_ref: null | string;
+            state: string;
+            command_state: string;
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            applied_at: null | string;
+            /** Format: date-time */
+            ended_at: null | string;
+            ended_by: null | string;
+            codes: components["schemas"]["UnlockCodeDto"][];
+        };
         VerifyDecommissionRequest: {
             approve: boolean;
             note: string;
+        };
+        WipeCertificateDto: {
+            certificate: components["schemas"]["JsonObject"];
         };
     };
     responses: never;

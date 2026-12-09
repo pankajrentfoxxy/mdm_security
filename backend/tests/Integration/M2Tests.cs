@@ -140,17 +140,33 @@ public sealed class M2Tests(RdcFixture f) : PipelineTestBase(f)
         Assert.Equal("decommission_pending", await Code(await tech.PostAsJsonAsync($"/v1/devices/{dev.Id}/decommission",
             new RequestDecommissionRequest("end of life after 4 years", "nist_purge", null), Json)));
 
-        // Operations holds verify too, but not for its own request.
-        Assert.Equal("same_person", await Code(await tech.PostAsJsonAsync($"/v1/devices/{dev.Id}/decommission/verify",
+        // Only a Security Approver verifies (decision M2-Q3); someone holding both roles still cannot verify their own request.
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await UserAsync(Role.Operations)).PostAsJsonAsync($"/v1/devices/{dev.Id}/decommission/verify",
+            new VerifyDecommissionRequest(true, "checked the wipe report"), Json)).StatusCode);
+        var both = await UserAsync(Role.Operations, Role.SecurityApprover);
+        var dev2 = await EnrolledAsync();
+        await Ok<DecommissionDto>(await both.PostAsJsonAsync($"/v1/devices/{dev2.Id}/decommission",
+            new RequestDecommissionRequest("end of life after 4 years", "nist_purge", "WIPE-REPORT-882"), Json));
+        Assert.Equal("same_person", await Code(await both.PostAsJsonAsync($"/v1/devices/{dev2.Id}/decommission/verify",
             new VerifyDecommissionRequest(true, "checked the wipe report"), Json)));
-        var verifier = await UserAsync(Role.Operations);
+        Assert.Equal("no_completed_decommission", await Code(await tech.GetAsync($"/v1/devices/{dev.Id}/decommission/certificate")));
+        var verifier = await UserAsync(Role.SecurityApprover);
         var done = await Ok<DecommissionDto>(await verifier.PostAsJsonAsync($"/v1/devices/{dev.Id}/decommission/verify",
             new VerifyDecommissionRequest(true, "wipe report WIPE-REPORT-881 matches serial"), Json));
         Assert.Equal("completed", done.Status);
         Assert.NotNull(done.CertificateRevokedAt);
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await dev.Agent.GetAsync("/v1/agents/commands?wait=0")).StatusCode);
-        Assert.Equal("device_not_enrollable", await Code(await verifier.PostAsync($"/v1/devices/{dev.Id}/enrollment-tokens", null)));
+        Assert.Equal("device_not_enrollable", await Code(await tech.PostAsync($"/v1/devices/{dev.Id}/enrollment-tokens", null)));
+
+        // The Devisafe wipe certificate verifies with the public certificate keys and carries the serial and both people.
+        var cert = (await Ok<WipeCertificateDto>(await tech.GetAsync($"/v1/devices/{dev.Id}/decommission/certificate"))).Certificate;
+        Assert.Equal("devisafe.wipe_certificate.v1", cert["type"]!.GetValue<string>());
+        Assert.Equal("WIPE-REPORT-881", cert["evidence_ref"]!.GetValue<string>());
+        var keys = await Ok<List<SigningKeyDto>>(await F.Factory.CreateClient().GetAsync("/v1/certificate-keys"));
+        Assert.True(Verifies(cert, keys));
+        cert["device"]!["serial_number"] = "TAMPERED";
+        Assert.False(Verifies(cert, keys));
         Assert.Equal(1, await ScalarAsync("SELECT count(*) FROM erp_event_outbox WHERE type = 'device.decommissioned' AND device_id = @d", ("d", dev.Id)));
     }
 

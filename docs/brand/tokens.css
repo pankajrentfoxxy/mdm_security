@@ -1,4 +1,4 @@
-/* Device Secure design tokens. Shares DeviceSure's family palette (packages/ui/src/tokens.css in devicesure),
+/* Devisafe Everywhere design tokens. Shares DeviceSure's family palette (packages/ui/src/tokens.css in devicesure),
    with accessible text/action shades added. Logo colours (teal-500, orange-500) are for the logo and large graphics only. */
 :root {
   --ds-teal-50: #e3f6f8;   /* tint, selected rows */

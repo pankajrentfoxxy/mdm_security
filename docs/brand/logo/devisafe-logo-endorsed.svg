@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 172" role="img" aria-label="Devisafe Everywhere by DeviceSure">
+  <g>
+    <g transform="rotate(-18 72 82)"><path d="M8 82 A64 22 0 0 1 136 82" fill="none" stroke="#f15a22" stroke-width="7" stroke-linecap="round"/></g>
+    <path d="M26 16 Q26 12 30 12 H76 C103 12 118 34 118 62 C118 94 99 118 72 132 L36 114 Q26 109 26 100 Z" fill="#00b3c2"/>
+    <circle cx="70" cy="56" r="13" fill="#ffffff"/>
+    <path d="M63.5 63 L59 92 Q59 95 62 95 H78 Q81 95 81 92 L76.5 63 Z" fill="#ffffff"/>
+    <g transform="rotate(-18 72 82)"><path d="M136 82 A64 22 0 0 1 8 82" fill="none" stroke="#f15a22" stroke-width="7" stroke-linecap="round"/><circle cx="104" cy="101" r="6" fill="#f15a22"/></g>
+  </g>
+  <text x="150" y="80" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="68" font-weight="700" letter-spacing="-1.5"><tspan fill="#00b3c2">devi</tspan><tspan fill="#0b2a30">safe</tspan></text>
+  <text x="153" y="118" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="21" font-weight="700" letter-spacing="8.5" fill="#00727c">EVERYWHERE</text>
+  <text x="153" y="158" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="18" font-weight="600" fill="#4a5d62">by <tspan fill="#00b3c2">device</tspan><tspan fill="#0b2a30">sure</tspan></text>
+</svg>

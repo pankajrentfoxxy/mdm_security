@@ -37,7 +37,8 @@ public sealed class CommandValidator(IReadOnlyList<SigningKey> pinnedKeys, Guid 
     TimeProvider clock)
 {
     public static readonly IReadOnlySet<string> KnownTypes =
-        new HashSet<string>(StringComparer.Ordinal) { "session_lock", "show_notice", "refresh_inventory", "refresh_policy", "collect_health", "rotate_certificate" };
+        new HashSet<string>(StringComparer.Ordinal) { "session_lock", "show_notice", "refresh_inventory", "refresh_policy", "collect_health", "rotate_certificate",
+            "vendor_lock", "vendor_unlock", "set_checkin_deadline" };
 
     /// <summary>issued_at may be at most this far in the agent's future.</summary>
     public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(5);

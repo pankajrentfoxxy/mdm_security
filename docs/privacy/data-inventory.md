@@ -21,6 +21,10 @@ RDC is an asset-protection and IT-security tool for company-owned rental laptops
 | Notices shown: rendered text, template version, shown and dismissed times | Backend / agent signed results | Proof of what was shown and when | Contains customer name if the template uses it | Contract + legal period |
 | CRM sync messages (inbox/outbox payloads: asset, serial, customer name, sales order, overdue case reference) | CRM / backend | Sync, replay, dispute evidence | Business contact names | 1 year (proposed) |
 | RDC staff: IdP subject, email, display name, roles, sign-in times, IP | OIDC / API | Access control, audit | Yes (employees) | Audit ≥ 3 years |
+| BitLocker recovery passwords (M3) | Agent → backend (mTLS) | Vendor recovers its own encrypted laptop (repair, forgotten PIN, return) | Secret; unlocks the disk | Wrapped by tenant KMS key; until decommission + retention; reveal is step-up and audited |
+| BIOS supervisor passwords (M3) | Backend (generated) | Firmware protection of vendor-owned laptops | Secret | Wrapped by tenant KMS key; superseded on regeneration; reveal audited |
+| Vendor Lock records and unlock-code metadata (M3) | Backend | Restricting an unpaid, unreturned, lost or stolen laptop; dispute evidence | Reason and evidence reference; staff ids. Codes are never stored | Same as commands |
+| Device unlock key K_dev (M3) | Backend derives, agent keeps (DPAPI) | Checking offline unlock codes | Secret per device | Derived, not stored on the server; on the device until uninstall |
 | Audit events | Backend | Accountability, dispute evidence | May contain staff identifiers | ≥ 3 years, immutable |
 
 ## Never collected (enforced by allow-list and code review)

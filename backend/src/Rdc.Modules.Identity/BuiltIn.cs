@@ -272,7 +272,7 @@ internal static class BuiltInEndpoints
         await db.SaveChangesAsync(ct);
         var t = (await tenants.GetAsync(tenant.Required, ct))!;
         var b32 = Totp.Base32(secret);
-        var label = Uri.EscapeDataString($"Device Secure ({t.Slug}):{c.Email}");
+        var label = Uri.EscapeDataString($"Devisafe Everywhere ({t.Slug}):{c.Email}");
         return TypedResults.Ok(new SetupResponse($"otpauth://totp/{label}?secret={b32}&issuer=Device%20Secure&algorithm=SHA1&digits=6&period=30", b32));
     }
 

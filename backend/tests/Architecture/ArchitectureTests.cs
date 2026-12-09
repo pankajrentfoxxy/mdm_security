@@ -8,7 +8,7 @@ namespace Rdc.ArchitectureTests;
 public partial class ArchitectureTests
 {
     private static readonly Assembly[] Modules = RdcHost.Modules.Select(m => m.GetType().Assembly).ToArray();
-    private static readonly string[] AuditTables = ["audit_events", "command_transitions", "approvals", "recovery_case_notes"];
+    private static readonly string[] AuditTables = ["audit_events", "command_transitions", "approvals", "recovery_case_notes", "lock_kill_switch"];
     private static readonly string[] AuditEntities = ["AuditEvent", "CommandTransition", "Approval", "RecoveryCaseNote"];
 
     private static readonly Regex EfMutation = new(
@@ -49,7 +49,7 @@ public partial class ArchitectureTests
             .Where(t => typeof(IAppendOnly).IsAssignableFrom(t.ClrType)).Select(t => t.GetTableName()!).Order().ToList();
         Assert.Equal(AuditTables.Order(), appendOnlyTables);
         foreach (var t in AuditTables)
-            Assert.Contains($"'{t}'", Rdc.Api.Migrations.DbProtections.Up, StringComparison.Ordinal);
+            Assert.Contains($"'{t}'", Rdc.Api.Migrations.DbProtections.Up + Rdc.Api.Migrations.DbProtections.M3AppendOnly, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public partial class ArchitectureTests
         using var db = new DesignTimeFactory().CreateDbContext([]);
         var types = db.Model.GetEntityTypes().ToList();
         var platform = types.Where(t => !Rdc.Platform.Db.RdcDbContext.IsTenantOwned(t)).Select(t => t.GetTableName()).Order().ToList();
-        Assert.Equal(["agent_releases", "identity_providers", "support_grants", "tenants"], platform);
+        Assert.Equal(["agent_releases", "identity_providers", "lock_kill_switch", "support_grants", "tenants"], platform);
         var tenantTables = types.Where(Rdc.Platform.Db.RdcDbContext.IsTenantOwned).Select(t => t.GetTableName()!).Order().ToList();
         Assert.Equal(tenantTables, Rdc.Api.Migrations.TenancyProtections.TenantTables.Order().ToList());
         // Unique indexes are per tenant and foreign keys between tenant tables include tenant_id.

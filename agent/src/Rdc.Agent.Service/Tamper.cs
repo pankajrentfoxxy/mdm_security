@@ -28,7 +28,7 @@ internal static class Tamper
     }
 
     /// <summary>At service start: markers and the Safe Mode check become signed events in the pending queue; then the queue is flushed.</summary>
-    public static async Task CollectAndFlushAsync(AgentSettings s, AgentState state, RdcClient api, CancellationToken ct)
+    public static async Task CollectAndFlushAsync(AgentSettings s, AgentState state, RdcClient api, CancellationToken ct, bool safeModeCheck = true)
     {
         var pending = new PendingEvents(s.PendingEventsPath);
         using var key = DeviceKey.Open(state.KeyName, state.KeyProtection, s.MachineScope);
@@ -43,7 +43,7 @@ internal static class Tamper
             catch (JsonException) { }
             File.Delete(f);
         }
-        if (Collectors.SafeModeBoot())
+        if (safeModeCheck && Collectors.SafeModeBoot())
         {
             // Once per boot: Safe Mode with networking may restart the service several times.
             var boot = DateTimeOffset.UtcNow.AddMilliseconds(-Environment.TickCount64).ToString("O");
@@ -65,16 +65,39 @@ internal static class Tamper
     }
 
     /// <summary>
-    /// RdcAgent.exe --watchdog (SYSTEM task, every 5 min): starts the service if it is stopped (re-enabling it if it was disabled) and
-    /// leaves a marker, so the service reports watchdog_restart. A deleted service is not recreated; the uninstall report covers removal.
+    /// RdcAgent.exe --watchdog (SYSTEM task, every 5 min). Restore mode (warehouse, RDC-only customers): starts the service if it is
+    /// stopped (re-enabling it if it was disabled) and leaves a marker, so the service reports watchdog_restart. Alert-only mode (the
+    /// customer's IT also manages the device): never touches the service, sends the signed service_stopped event itself, once per stop.
+    /// A deleted service is not recreated; the uninstall report covers removal.
     /// </summary>
-    public static int RunWatchdog(AgentSettings s)
+    public static async Task<int> RunWatchdogAsync(AgentSettings s)
     {
         using var sc = new ServiceController(AgentConfig.ServiceName);
         ServiceControllerStatus status;
         try { status = sc.Status; }
         catch (InvalidOperationException) { return 2; } // service not installed
-        if (status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.Paused)) return 0;
+        var reported = Path.Combine(s.DataDir, "watchdog-reported.txt");
+        if (status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.Paused))
+        {
+            File.Delete(reported);
+            return 0;
+        }
+        var state = AgentState.Load(s.StatePath);
+        if (state is { WatchdogRestore: false })
+        {
+            if (File.Exists(reported)) return 0;
+            if (!Directory.GetFiles(s.DataDir, "tamper-service_stopped.json").Any()) WriteMarker(s, "service_stopped", "watchdog_found_stopped");
+            using var cert = DeviceKey.Find(state.CertThumbprint, s.MachineScope);
+            if (cert is null) return 3;
+            try
+            {
+                using var http = AgentWorker.Http(s, cert, TimeSpan.FromSeconds(20));
+                await CollectAndFlushAsync(s, state, new RdcClient(http), CancellationToken.None, safeModeCheck: false);
+                File.WriteAllText(reported, DateTimeOffset.UtcNow.ToString("O"));
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or RdcApiException) { } // queued; retried in 5 min
+            return 4;
+        }
         var reason = "watchdog_started_service";
         if (sc.StartType == ServiceStartMode.Disabled)
         {

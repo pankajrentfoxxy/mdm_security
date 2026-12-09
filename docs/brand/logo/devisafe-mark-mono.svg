@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 144" role="img" aria-label="Devisafe Everywhere">
+  <!-- One colour (currentColor): keyhole and the orbit's crossing are cut out of the shield. -->
+  <defs>
+    <mask id="ds-cut">
+      <rect width="144" height="144" fill="#fff"/>
+      <circle cx="70" cy="56" r="13" fill="#000"/>
+      <path d="M63.5 63 L59 92 Q59 95 62 95 H78 Q81 95 81 92 L76.5 63 Z" fill="#000"/>
+      <g transform="rotate(-18 72 82)"><path d="M136 82 A64 22 0 0 1 8 82" fill="none" stroke="#000" stroke-width="17"/></g>
+    </mask>
+    <mask id="ds-behind">
+      <rect width="144" height="144" fill="#fff"/>
+      <path d="M26 16 Q26 12 30 12 H76 C103 12 118 34 118 62 C118 94 99 118 72 132 L36 114 Q26 109 26 100 Z" fill="#000"/>
+    </mask>
+  </defs>
+  <g fill="currentColor" stroke="currentColor">
+    <g mask="url(#ds-behind)"><g transform="rotate(-18 72 82)"><path d="M8 82 A64 22 0 0 1 136 82" fill="none" stroke-width="7" stroke-linecap="round"/></g></g>
+    <path d="M26 16 Q26 12 30 12 H76 C103 12 118 34 118 62 C118 94 99 118 72 132 L36 114 Q26 109 26 100 Z" stroke="none" mask="url(#ds-cut)"/>
+    <g transform="rotate(-18 72 82)"><path d="M136 82 A64 22 0 0 1 8 82" fill="none" stroke-width="7" stroke-linecap="round"/><circle cx="104" cy="101" r="6" stroke="none"/></g>
+  </g>
+</svg>

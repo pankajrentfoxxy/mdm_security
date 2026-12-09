@@ -1,13 +1,13 @@
-# Device Secure: voice and copy rules
+# Devisafe Everywhere: voice and copy rules
 
-Device Secure appears in front of two very different people. One is a **vendor**, who needs confidence and precision. The other is an **end customer**, who may be stressed, behind on a payment, or locked out. Every message is written for the second person first.
+Devisafe Everywhere appears in front of two very different people. One is a **vendor**, who needs confidence and precision. The other is an **end customer**, who may be stressed, behind on a payment, or locked out. Every message is written for the second person first.
 
 ## Principles
 1. **Factual, calm and specific.** Say what happened, why (as a category), and what the person can do next.
 2. **Never threaten, shame or blame.** Forbidden words on customer surfaces: *defaulter, illegal, police* (unless a vendor attaches a police complaint reference to a theft case), *seized, blocked forever, final warning, legal action*, and any all-caps text.
 3. **Always offer a way out.** A support phone and email, how to pay (the vendor's link), and how to dispute.
 4. **Honest about limits.** We never write "cannot be bypassed", "fully secure", "tamper-proof" or "guaranteed recovery". We name the layer, for example: "BitLocker keeps the disk unreadable if it is removed".
-5. **Name the owner.** "This laptop is owned by {vendor} and managed with Device Secure." The customer must always know who to contact, and it is never Device Secure itself for payment matters.
+5. **Name the owner.** "This laptop is owned by {vendor} and managed with Devisafe Everywhere." The customer must always know who to contact, and it is never Devisafe Everywhere itself for payment matters.
 6. **Plain English** (Hindi planned). Short sentences, no jargon on customer surfaces, and Indian date/time (IST, `9 Dec 2026, 4:30 pm`).
 
 ## Reason categories as the customer sees them
@@ -40,7 +40,7 @@ Device Secure appears in front of two very different people. One is a **vendor**
 > Please connect this laptop to the internet within {hours} hours. It has not checked in with {vendor} since {date}. If it does not connect, sign-in will be paused until it does.
 
 **First sign-in disclosure:**
-> This laptop is owned by {vendor} and managed with Device Secure.
+> This laptop is owned by {vendor} and managed with Devisafe Everywhere.
 >
 > **What is collected:** device details, hardware and security status, check-in times{, approximate location}{, Windows user name}{, installed apps}.
 >

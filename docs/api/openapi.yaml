@@ -146,6 +146,20 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/certificate-keys:
+    get:
+      tags:
+        - Devices
+      summary: Public keys that verify Devisafe wipe certificates.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SigningKeyDto'
   '/v1/devices/{id}/update-settings':
     put:
       tags:
@@ -179,6 +193,26 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/escrow/bitlocker:
+    post:
+      tags:
+        - Agent
+      summary: The agent's BitLocker numerical recovery password for one volume protector. Stored wrapped; never returned to agents.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BitLockerEscrowRequest'
+        required: true
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
           content:
             application/problem+json:
               schema:
@@ -1277,6 +1311,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/decommission/certificate':
+    get:
+      tags:
+        - Devices
+      summary: The signed Devisafe wipe certificate of a completed decommission.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipeCertificateDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   '/v1/devices/{id}/decommission/verify':
     post:
       tags:
@@ -1617,6 +1682,113 @@ paths:
       responses:
         '204':
           description: No Content
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/escrow':
+    get:
+      tags:
+        - Devices
+      summary: What is escrowed for this device (no secret values).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EscrowedSecretDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/escrow/{secretId}/reveal':
+    post:
+      tags:
+        - Devices
+      summary: 'Reveal one escrowed secret. Step-up, reason, audited.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: secretId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevealSecretRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevealedSecretDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/escrow/bios-password':
+    post:
+      tags:
+        - Devices
+      summary: Generate and escrow a BIOS supervisor password to set with the OEM tool (docs/runbooks/bios-password.md). Shown once here.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewBiosPasswordRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevealedSecretDto'
         '400':
           description: Bad Request
           content:
@@ -2305,6 +2477,152 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/locks':
+    get:
+      tags:
+        - Vendor Lock
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/VendorLockDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/locks/{lockId}/unlock-codes':
+    post:
+      tags:
+        - Vendor Lock
+      summary: Issue a permanent or temporary (1–72 h) unlock code. Shown once; only its counter is stored. The agent verifies it offline.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: lockId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueUnlockCodeRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlockCodeIssuedDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/recovery-codes':
+    post:
+      tags:
+        - Vendor Lock
+      summary: 'Issue a technician recovery code: ends any restriction on this device (vendor lock or check-in deadline).'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueRecoveryCodeRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnlockCodeIssuedDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/platform/lock-kill-switch:
+    get:
+      tags:
+        - Platform
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LockKillSwitchDto'
+    post:
+      tags:
+        - Platform
+      summary: 'Signed fleet-wide kill switch. Active: every agent drops the sign-in filter and stops enforcing restriction until it is lifted.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetLockKillSwitchRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LockKillSwitchDto'
+        '400':
+          description: Bad Request
           content:
             application/problem+json:
               schema:
@@ -3494,6 +3812,19 @@ components:
           type: string
         hash:
           type: string
+    BitLockerEscrowRequest:
+      required:
+        - volume
+        - protector_id
+        - recovery_password
+      type: object
+      properties:
+        volume:
+          type: string
+        protector_id:
+          type: string
+        recovery_password:
+          type: string
     BreakGlassActivationDto:
       required:
         - id
@@ -4470,6 +4801,10 @@ components:
             - array
           items:
             $ref: '#/components/schemas/SigningKeyDto'
+        unlock_key:
+          type:
+            - 'null'
+            - string
     EnrollmentDto:
       required:
         - id
@@ -4654,6 +4989,36 @@ components:
           type: boolean
         as_of:
           type: string
+          format: date-time
+    EscrowedSecretDto:
+      required:
+        - id
+        - kind
+        - ref
+        - created_at
+        - created_by
+        - superseded_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        ref:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        superseded_at:
+          type:
+            - 'null'
+            - string
           format: date-time
     FleetSummaryDto:
       required:
@@ -4844,6 +5209,13 @@ components:
             - 'null'
             - integer
           format: int32
+        watchdog_restore:
+          type: boolean
+          default: true
+        lock_control:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/JsonObject'
     IdentityProviderDto:
       required:
         - id
@@ -4879,6 +5251,29 @@ components:
           type: string
         display_name:
           type: string
+        reason:
+          type: string
+    IssueRecoveryCodeRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    IssueUnlockCodeRequest:
+      required:
+        - kind
+        - valid_hours
+        - reason
+      type: object
+      properties:
+        kind:
+          type: string
+        valid_hours:
+          type:
+            - 'null'
+            - integer
+          format: int32
         reason:
           type: string
     JsonArray:
@@ -4938,6 +5333,34 @@ components:
       properties:
         reason:
           type: string
+    LockKillSwitchDto:
+      required:
+        - seq
+        - active
+        - reason
+        - set_by
+        - set_at
+      type: object
+      properties:
+        seq:
+          type: integer
+          format: int32
+        active:
+          type: boolean
+        reason:
+          type:
+            - 'null'
+            - string
+        set_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        set_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
     LoginRequest:
       required:
         - organisation
@@ -5083,6 +5506,16 @@ components:
           type:
             - 'null'
             - string
+    NewBiosPasswordRequest:
+      required:
+        - oem
+        - reason
+      type: object
+      properties:
+        oem:
+          type: string
+        reason:
+          type: string
     NoticeDto:
       required:
         - template_id
@@ -5619,6 +6052,23 @@ components:
           format: uuid
         reason:
           type: string
+    RevealSecretRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    RevealedSecretDto:
+      required:
+        - secret
+        - value
+      type: object
+      properties:
+        secret:
+          $ref: '#/components/schemas/EscrowedSecretDto'
+        value:
+          type: string
     RevokeRoleRequest:
       required:
         - reason
@@ -5757,6 +6207,16 @@ components:
           items:
             type: string
             format: uuid
+    SetLockKillSwitchRequest:
+      required:
+        - active
+        - reason
+      type: object
+      properties:
+        active:
+          type: boolean
+        reason:
+          type: string
     SetUserStatusRequest:
       required:
         - status
@@ -5954,6 +6414,54 @@ components:
           type: integer
           format: int32
           default: 3
+    UnlockCodeDto:
+      required:
+        - id
+        - kind
+        - counter
+        - valid_hours
+        - issued_by
+        - reason
+        - issued_at
+        - used_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        counter:
+          type: integer
+          format: int32
+        valid_hours:
+          type:
+            - 'null'
+            - integer
+          format: int32
+        issued_by:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        issued_at:
+          type: string
+          format: date-time
+        used_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+    UnlockCodeIssuedDto:
+      required:
+        - code
+        - issued
+      type: object
+      properties:
+        code:
+          type: string
+        issued:
+          $ref: '#/components/schemas/UnlockCodeDto'
     UpdateDeviceRequest:
       required:
         - manufacturer
@@ -6084,6 +6592,61 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RoleAssignmentDto'
+    VendorLockDto:
+      required:
+        - id
+        - reason_category
+        - reason
+        - evidence_ref
+        - state
+        - command_state
+        - requested_by
+        - created_at
+        - applied_at
+        - ended_at
+        - ended_by
+        - codes
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason_category:
+          type: string
+        reason:
+          type: string
+        evidence_ref:
+          type:
+            - 'null'
+            - string
+        state:
+          type: string
+        command_state:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        applied_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        ended_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        ended_by:
+          type:
+            - 'null'
+            - string
+        codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnlockCodeDto'
     VerifyDecommissionRequest:
       required:
         - approve
@@ -6094,13 +6657,20 @@ components:
           type: boolean
         note:
           type: string
+    WipeCertificateDto:
+      required:
+        - certificate
+      type: object
+      properties:
+        certificate:
+          $ref: '#/components/schemas/JsonObject'
 tags:
   - name: Identity
   - name: Platform
   - name: Devices
+  - name: Agent
   - name: Fleet
   - name: Enrollment
-  - name: Agent
   - name: Commands
   - name: Customers
   - name: Security
@@ -6108,6 +6678,7 @@ tags:
   - name: Tenant
   - name: Audit
   - name: Policies
+  - name: Vendor Lock
   - name: Notices
   - name: ERP (CRM-facing)
   - name: ERP sync

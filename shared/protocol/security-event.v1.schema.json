@@ -36,7 +36,14 @@
         "agent_uninstalled",
         "watchdog_restart",
         "safe_mode_boot",
-        "update_rolled_back"
+        "update_rolled_back",
+        "vendor_lock_applied",
+        "unlock_code_used",
+        "unlock_code_failed",
+        "unlock_backoff",
+        "lock_bypass_suspected",
+        "checkin_restricted",
+        "checkin_cleared"
       ]
     },
     "occurred_at": {
@@ -48,7 +55,8 @@
         "string",
         "null"
       ],
-      "format": "uuid"
+      "format": "uuid",
+      "description": "The command concerned; for Vendor Lock events the lock id (= the vendor_lock command id)."
     },
     "key_id": {
       "type": [

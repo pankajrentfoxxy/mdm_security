@@ -95,7 +95,9 @@ internal static class SecurityEndpoints
     /// <summary>Default severities (prompt "Alert catalogue").</summary>
     internal static Severity SeverityOf(SecurityEventType t) => t switch
     {
-        SecurityEventType.MassAction or SecurityEventType.BreakGlassEnabled => Severity.Critical,
+        SecurityEventType.MassAction or SecurityEventType.BreakGlassEnabled or SecurityEventType.LockBypassSuspected => Severity.Critical,
+        SecurityEventType.UnlockBackoff => Severity.High,
+        SecurityEventType.CheckinRestricted or SecurityEventType.UnlockCodeFailed => Severity.Medium,
         SecurityEventType.SignatureMismatch or SecurityEventType.WrongDeviceRejected or SecurityEventType.ReplayRejected or SecurityEventType.CertInvalid
             or SecurityEventType.ServiceStopped or SecurityEventType.AgentUninstalled or SecurityEventType.WatchdogRestart or SecurityEventType.SafeModeBoot
             or SecurityEventType.ComponentChanged or SecurityEventType.BitlockerOff or SecurityEventType.SecureBootOff or SecurityEventType.DefenderOff
@@ -147,6 +149,9 @@ internal static class SecurityEndpoints
         // Only a validly signed refusal from this device ends that device's command; an unsigned claim changes nothing.
         if (signatureValid && commandId is { } cmd && CommandRejections.Contains(type))
             await commands.FailFromAgentRejectionAsync(id.DeviceId, cmd, Snake.ToSnake(type.ToString()), ct);
+        if (signatureValid && type is SecurityEventType.VendorLockApplied or SecurityEventType.UnlockCodeUsed)
+            await commands.OnLockEventAsync(id.DeviceId, Snake.ToSnake(type.ToString()), commandId, Str("reason"),
+                body.GetProperty("occurred_at").GetDateTimeOffset(), ct);
         return TypedResults.Accepted((string?)null, new { duplicate = false, signature_valid = signatureValid });
     }
 

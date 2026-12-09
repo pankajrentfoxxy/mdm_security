@@ -2,6 +2,8 @@
   <ItemGroup>
     <!-- One RFC 8785 implementation for signer and verifier (ADR-0003): the backend's, compiled in. -->
     <Compile Include="..\..\..\backend\src\Rdc.Platform\Crypto\Jcs.cs" Link="Jcs.cs" />
+    <!-- One unlock-code implementation for issuer and offline verifier (ADR-0022). -->
+    <Compile Include="..\..\..\backend\src\Rdc.Platform\Crypto\UnlockCodes.cs" Link="UnlockCodes.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Rdc.Agent.Core.Tests" />

@@ -8,6 +8,8 @@
     <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.1</ProductVersion>
     <DefineConstants>AgentPublishDir=$(AgentPublishDir);ProductVersion=$(ProductVersion)</DefineConstants>
     <SuppressValidation>true</SuppressValidation>
+    <!-- M3: the Vendor Lock credential provider is packaged when CI has built it (agent/credprov/build.cmd) into the publish folder. -->
+    <DefineConstants Condition="Exists('$(AgentPublishDir)RdcCredentialProvider.dll')">$(DefineConstants);CredProv=1</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.Util.wixext" />

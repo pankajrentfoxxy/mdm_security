@@ -16,10 +16,9 @@ public class RbacTests
         { Role.Technician, Permission.PolicyPublish },
         { Role.Operations, Permission.CommandApprove },
         { Role.Operations, Permission.CommandRequestSensitive },
-        { Role.Finance, Permission.CommandRequestRoutine },
+        // ADR-0022: Finance (collections) now sees devices and may request Vendor Lock; it still cannot request sensitive commands or approve.
         { Role.Finance, Permission.CommandRequestSensitive },
         { Role.Finance, Permission.CommandApprove },
-        { Role.Finance, Permission.DeviceRead },
         { Role.SecurityAdmin, Permission.CommandApprove },
         { Role.SecurityAdmin, Permission.PolicyPublish },
         { Role.SecurityAdmin, Permission.TemplatePublish },

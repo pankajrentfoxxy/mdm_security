@@ -93,8 +93,16 @@ public interface IPolicyQuery
 public sealed record CommandStats(int Total, int Failed, double? ReceiptP50Seconds, double? ReceiptP95Seconds);
 
 /// <summary>Implemented by Commands.</summary>
+/// <summary>Implemented by Commands (ADR-0022): the latest signed Vendor Lock kill-switch statement.</summary>
+public interface ILockControl
+{
+    Task<System.Text.Json.Nodes.JsonObject?> CurrentStatementAsync(CancellationToken ct = default);
+}
+
 public interface ICommandQueue
 {
+    /// <summary>A validly signed agent event about Vendor Lock (applied, code used). Runs in its own transaction.</summary>
+    Task OnLockEventAsync(Guid deviceId, string type, Guid? lockId, string? reason, DateTimeOffset at, CancellationToken ct = default);
     Task<bool> HasPendingAsync(Guid deviceId, CancellationToken ct = default);
     Task<CommandStats> StatsAsync(DateTimeOffset since, CancellationToken ct = default);
     /// <summary>The agent refused a command it received (signed security event). Fails it so it is not redelivered forever.</summary>

@@ -2,7 +2,7 @@
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
     <Company>RentFoxxy</Company>
-    <Product>RentFoxxy Device Control Agent</Product>
+    <Product>Devisafe Everywhere Agent</Product>
     <Version>0.0.1</Version>
   </PropertyGroup>
 </Project>

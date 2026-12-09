@@ -85,14 +85,19 @@ public sealed record SigningKeyDto(string KeyId, string Algorithm, string Public
 public sealed record HeartbeatConfigDto(int IntervalSeconds, int JitterPercent);
 
 public sealed record EnrollResponse(Guid DeviceId, Guid EnrollmentId, string CertificatePem, string CaCertificatePem, DateTimeOffset CertNotAfter,
-    IReadOnlyList<SigningKeyDto> CommandSigningKeys, HeartbeatConfigDto Heartbeat, IReadOnlyList<SigningKeyDto>? UpdateSigningKeys = null);
+    IReadOnlyList<SigningKeyDto> CommandSigningKeys, HeartbeatConfigDto Heartbeat, IReadOnlyList<SigningKeyDto>? UpdateSigningKeys = null,
+    string? UnlockKey = null);
 
 [System.Text.Json.Serialization.JsonUnmappedMemberHandling(System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow)]
 public sealed record RenewCertificateRequest(string CsrPem, string KeyProtection);
 
 // ---------- Telemetry (RDC-003/004) ----------
 
-public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion);
+/// <summary>watchdog_restore: false when the customer's own IT also manages the device (co_managed, customer_mdm): the watchdog then
+/// only reports a stopped agent and never restarts it (ADR-0020, M2 decision 1).</summary>
+/// <summary>lock_control: the latest platform-signed Vendor Lock kill-switch statement (ADR-0022), or null if none was ever issued.</summary>
+public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion, bool WatchdogRestore = true,
+    JsonObject? LockControl = null);
 
 // ---------- Security events ----------
 
@@ -124,6 +129,30 @@ public sealed record DeviceDetailRef(Guid Id, string LifecycleState);
 /// <summary>sanitisation_method: nist_clear, nist_purge, crypto_erase, physical_destruction or devicesure_certified_wipe.</summary>
 public sealed record RequestDecommissionRequest(string Reason, string SanitisationMethod, string? SanitisationEvidenceRef);
 public sealed record VerifyDecommissionRequest(bool Approve, string Note);
+/// <summary>certificate: the signed Devisafe wipe certificate (JCS body + key_id + signature, ES256 DER over the body without signature).</summary>
+public sealed record WipeCertificateDto(System.Text.Json.Nodes.JsonObject Certificate);
+
+// ---------- Vendor Lock (M3, ADR-0022) ----------
+
+/// <summary>state: pending (requested, not yet on the device) | active | unlocked | not_applied (rejected, cancelled, expired or failed).</summary>
+public sealed record VendorLockDto(Guid Id, string ReasonCategory, string Reason, string? EvidenceRef, string State, string CommandState, Guid RequestedBy,
+    DateTimeOffset CreatedAt, DateTimeOffset? AppliedAt, DateTimeOffset? EndedAt, string? EndedBy, IReadOnlyList<UnlockCodeDto> Codes);
+public sealed record UnlockCodeDto(Guid Id, string Kind, int Counter, int? ValidHours, Guid IssuedBy, string Reason, DateTimeOffset IssuedAt, DateTimeOffset? UsedAt);
+/// <summary>kind: permanent | temporary (valid_hours 1–72).</summary>
+public sealed record IssueUnlockCodeRequest(string Kind, int? ValidHours, string Reason);
+public sealed record IssueRecoveryCodeRequest(string Reason);
+/// <summary>code: shown once, "1234 5678 901". Read it out or send it to the customer; RDC keeps only the counter.</summary>
+public sealed record UnlockCodeIssuedDto(string Code, UnlockCodeDto Issued);
+public sealed record LockKillSwitchDto(int Seq, bool Active, string? Reason, Guid? SetBy, DateTimeOffset? SetAt);
+public sealed record SetLockKillSwitchRequest(bool Active, string Reason);
+
+/// <summary>kind: bitlocker_recovery | bios_supervisor. No secret value: reveal it with step-up.</summary>
+public sealed record EscrowedSecretDto(Guid Id, string Kind, string Ref, DateTimeOffset CreatedAt, Guid? CreatedBy, DateTimeOffset? SupersededAt);
+public sealed record RevealSecretRequest(string Reason);
+public sealed record RevealedSecretDto(EscrowedSecretDto Secret, string Value);
+/// <summary>oem: dell | hp | lenovo.</summary>
+public sealed record NewBiosPasswordRequest(string Oem, string Reason);
+public sealed record BitLockerEscrowRequest(string Volume, string ProtectorId, string RecoveryPassword);
 public sealed record DecommissionDto(Guid Id, Guid DeviceId, string Status, string Reason, string SanitisationMethod, string? SanitisationEvidenceRef,
     Guid PerformedBy, DateTimeOffset RequestedAt, Guid? VerifiedBy, DateTimeOffset? CompletedAt, string? VerifierNote, DateTimeOffset? CertificateRevokedAt);
 

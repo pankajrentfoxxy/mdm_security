@@ -25,7 +25,8 @@ public abstract class PipelineTestBase(RdcFixture f)
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower) },
     };
 
-    protected sealed record Device(Guid Id, X509Certificate2 Cert, ECDsa Key, IReadOnlyList<SigningKeyDto> SigningKeys, HttpClient Agent);
+    protected sealed record Device(Guid Id, X509Certificate2 Cert, ECDsa Key, IReadOnlyList<SigningKeyDto> SigningKeys, HttpClient Agent,
+        string? UnlockKey = null, IReadOnlyList<SigningKeyDto>? UpdateKeys = null);
 
     protected static async Task<T> Ok<T>(HttpResponseMessage r)
     {
@@ -78,17 +79,18 @@ public abstract class PipelineTestBase(RdcFixture f)
         var e = await Ok<EnrollResponse>(await f.Client().PostAsJsonAsync("/v1/devices/enroll",
             new EnrollRequest(token, csr, serial, "Dell Inc.", "Latitude 5420", "tpm", "1.0.0"), Json));
         var cert = X509Certificate2.CreateFromPem(e.CertificatePem);
-        return new Device(d.Id, cert, key, e.CommandSigningKeys, f.AgentClient(cert));
+        return new Device(d.Id, cert, key, e.CommandSigningKeys, f.AgentClient(cert), e.UnlockKey, e.UpdateSigningKeys);
     }
 
     /// <summary>Enrolled + QC passed + dispatched on an active contract of a customer with the given lock flag.</summary>
-    protected async Task<Device> DispatchedAsync(bool lockAllowed = true, bool businessCritical = false)
+    protected async Task<Device> DispatchedAsync(bool lockAllowed = true, bool businessCritical = false, Device? enrolled = null,
+        string managementModel = "rdc_only")
     {
-        var dev = await EnrolledAsync(businessCritical);
+        var dev = enrolled ?? await EnrolledAsync(businessCritical);
         await SqlAsync("UPDATE devices SET lifecycle_state = 'qc_passed' WHERE id = @id", ("id", dev.Id));
         var op = await UserAsync(Role.Operations);
         var cust = await Ok<CustomerDto>(await op.PostAsJsonAsync("/v1/customers",
-            new CreateCustomerRequest("C-" + Guid.NewGuid().ToString("N")[..8], "Acme Pvt Ltd", "rdc_only", "it@acme.test", "pilot customer onboarding"), Json));
+            new CreateCustomerRequest("C-" + Guid.NewGuid().ToString("N")[..8], "Acme Pvt Ltd", managementModel, "it@acme.test", "pilot customer onboarding"), Json));
         Assert.False(cust.LockAllowed); // default deny (D4)
         if (lockAllowed)
         {

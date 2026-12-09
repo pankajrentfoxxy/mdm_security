@@ -1,10 +1,10 @@
 <!--
-  RentFoxxy Device Control Agent — disclosed install: visible in Programs and Features and Services, normal uninstall.
+  Devisafe Everywhere Agent (code name RDC) — disclosed install: visible in Programs and Features and Services, normal uninstall.
   msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://agent.rdc.example/ ENROLL_TOKEN=<single-use token> /qn
   ENROLL_TOKEN is hidden from MSI logs and deleted by the agent after enrollment.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Package Name="RentFoxxy Device Control Agent" Manufacturer="RentFoxxy" Version="$(ProductVersion)"
+  <Package Name="Devisafe Everywhere Agent" Manufacturer="RentFoxxy" Version="$(ProductVersion)"
            UpgradeCode="6B0E2F4C-6E7B-4C55-9D8A-2B5F0B6A7C11" Scope="perMachine" Compressed="yes">
     <!-- Downgrades are allowed so the signed updater can roll back (ADR-0019). Every install stays a normal, visible MSI operation. -->
     <MajorUpgrade AllowDowngrades="yes" />
@@ -12,8 +12,11 @@
 
     <Property Id="AGENT_ENDPOINT" Secure="yes" />
     <Property Id="ENROLL_TOKEN" Secure="yes" Hidden="yes" />
-    <Property Id="ARPCONTACT" Value="RentFoxxy Support" />
-    <Property Id="ARPCOMMENTS" Value="Manages this rental laptop for RentFoxxy: health heartbeats, hardware inventory and approved commands. Collects no files, keystrokes, screenshots, browsing data or location." />
+    <!-- M3 (ADR-0022): registers the Vendor Lock credential provider and filter. Off unless LOCKPROVIDER=1 is passed, until the VM runbook
+         (docs/runbooks/vm-vendor-lock-test.md) has passed on every pilot model. Without it, Vendor Lock falls back to re-locking the session. -->
+    <Property Id="LOCKPROVIDER" Secure="yes" />
+    <Property Id="ARPCONTACT" Value="Your vendor (see the device disclosure)" />
+    <Property Id="ARPCOMMENTS" Value="Devisafe Everywhere manages this laptop for its owner (your vendor): health heartbeats, hardware inventory, approved commands, the BitLocker recovery key and, where your contract allows it, Vendor Lock. Collects no files, keystrokes, screenshots, browsing data or location." />
 
     <Launch Condition="Installed OR AGENT_ENDPOINT" Message="AGENT_ENDPOINT is required (https://…)." />
 
@@ -33,16 +36,17 @@
       <Files Include="$(AgentPublishDir)**">
         <Exclude Files="$(AgentPublishDir)RdcAgent.exe" />
         <Exclude Files="$(AgentPublishDir)**.pdb" />
+        <Exclude Files="$(AgentPublishDir)RdcCredentialProvider.dll" />
       </Files>
     </ComponentGroup>
 
-    <Feature Id="Main" Title="RentFoxxy Device Control Agent">
+    <Feature Id="Main" Title="Devisafe Everywhere Agent">
       <ComponentGroupRef Id="AgentFiles" />
 
       <Component Id="ServiceComponent" Directory="INSTALLFOLDER">
         <File Id="RdcAgentExe" Source="$(AgentPublishDir)RdcAgent.exe" KeyPath="yes" />
         <!-- Runs as LocalSystem (TPM machine keys, LocalMachine cert store, WMI security classes). ADR-0007; split deferred in ADR-0020. -->
-        <ServiceInstall Id="RdcAgentService" Name="RdcAgent" DisplayName="RentFoxxy Device Control Agent"
+        <ServiceInstall Id="RdcAgentService" Name="RdcAgent" DisplayName="Devisafe Everywhere Agent"
                         Description="RentFoxxy rental device management: heartbeats, hardware inventory and approved commands. Opens no listening ports."
                         Type="ownProcess" Start="auto" ErrorControl="normal" Account="LocalSystem" Vital="yes">
           <!-- Restart on failure, 3 attempts, 60 s apart; failure counter resets daily. Each restart shows up as a gap/uptime reset in heartbeats. -->
@@ -53,6 +57,30 @@
       </Component>
 
       <!-- Safe Mode: the service also starts in Safe Mode (minimal and with networking), so a Safe Mode boot is reported (ADR-0020). -->
+<?ifdef CredProv ?>
+      <!-- Documented registration: COM in-proc server + Authentication\Credential Providers and Credential Provider Filters. -->
+      <Component Id="CredentialProviderComponent" Directory="INSTALLFOLDER" Condition="LOCKPROVIDER = &quot;1&quot;" Guid="5B7D2E9A-3C4F-4A1B-8E6D-9F0A1B2C3D4E">
+        <File Id="RdcCredentialProviderDll" Source="$(AgentPublishDir)RdcCredentialProvider.dll" KeyPath="yes" />
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{6129C36C-0D34-4EA8-AD9F-76A570BB2F41}">
+          <RegistryValue Type="string" Value="Devisafe Everywhere Vendor Lock" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Type="string" Value="[#RdcCredentialProviderDll]" />
+            <RegistryValue Name="ThreadingModel" Type="string" Value="Apartment" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Classes\CLSID\{C9EC79BC-1141-48B2-B472-AE4EA6098EE1}">
+          <RegistryValue Type="string" Value="Devisafe Everywhere Vendor Lock filter" />
+          <RegistryKey Key="InprocServer32">
+            <RegistryValue Type="string" Value="[#RdcCredentialProviderDll]" />
+            <RegistryValue Name="ThreadingModel" Type="string" Value="Apartment" />
+          </RegistryKey>
+        </RegistryKey>
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Providers\{6129C36C-0D34-4EA8-AD9F-76A570BB2F41}"
+                       Type="string" Value="Devisafe Everywhere Vendor Lock" />
+        <RegistryValue Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Authentication\Credential Provider Filters\{C9EC79BC-1141-48B2-B472-AE4EA6098EE1}"
+                       Type="string" Value="Devisafe Everywhere Vendor Lock filter" />
+      </Component>
+<?endif ?>
       <Component Id="SafeBootComponent" Directory="INSTALLFOLDER" Guid="8E1C4B2A-5F3D-4A6E-9C7B-2D1E3F4A5B70">
         <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\SafeBoot\Minimal\RdcAgent" Type="string" Value="Service" KeyPath="yes" />
         <RegistryValue Root="HKLM" Key="SYSTEM\CurrentControlSet\Control\SafeBoot\Network\RdcAgent" Type="string" Value="Service" />

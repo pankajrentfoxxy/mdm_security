@@ -23,7 +23,7 @@ const Reason = ({ value, onChange, label = 'Reason' }: { value: string; onChange
 );
 const ok = (r: string) => r.trim().length >= 10;
 
-/** Sign-in: company SSO (OIDC) or a built-in Device Secure account (password + authenticator code). */
+/** Sign-in: company SSO (OIDC) or a built-in Devisafe Everywhere account (password + authenticator code). */
 export function SignIn() {
   const [org, setOrg] = useState(localStorage.getItem('ds.org') ?? '');
   const [email, setEmail] = useState('');
@@ -39,12 +39,12 @@ export function SignIn() {
   });
   return (
     <Stack align="center" mt={80} px="md">
-      <Image src="/device-secure-logo.svg" alt="Device Secure" w={260} />
+      <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={260} />
       <Paper withBorder p="xl" w={400} maw="100%">
         <Stack>
           <Title order={3}>Sign in</Title>
           <Button onClick={() => void login()} variant="default">Sign in with company SSO</Button>
-          <Divider label="or with a Device Secure account" />
+          <Divider label="or with a Devisafe Everywhere account" />
           <form onSubmit={(e) => { e.preventDefault(); submit.mutate(); }}>
             <Stack>
               <TextInput label="Organisation" description="Your organisation's short name, e.g. rentfoxxy" value={org} onChange={(e) => setOrg(e.currentTarget.value)} required autoComplete="organization" />
@@ -75,7 +75,7 @@ export function Setup({ token }: { token: string }) {
   });
   return (
     <Stack align="center" mt={80} px="md">
-      <Image src="/device-secure-logo.svg" alt="Device Secure" w={260} />
+      <Image src="/devisafe-logo.svg" alt="Devisafe Everywhere" w={260} />
       <Paper withBorder p="xl" w={460} maw="100%">
         {done ? (
           <Stack>
@@ -335,7 +335,7 @@ export function SupportAccess() {
   return (
     <Stack>
       <Title order={3}>Support access</Title>
-      <Text size="sm" c="dimmed">Device Secure staff can see your organisation only when you approve a request. Access is read-only, lasts 4 hours, and is recorded in your audit log.</Text>
+      <Text size="sm" c="dimmed">Devisafe Everywhere staff can see your organisation only when you approve a request. Access is read-only, lasts 4 hours, and is recorded in your audit log.</Text>
       {grants.error && <ErrorBox error={grants.error} />}
       {grants.data?.length === 0 && <Text size="sm">No requests.</Text>}
       {!!grants.data?.length && (
@@ -443,7 +443,7 @@ export function OrganisationSettings() {
       )}
 
       <Group justify="space-between" mt="md">
-        <Title order={4}>Device Secure accounts</Title>
+        <Title order={4}>Devisafe Everywhere accounts</Title>
         <Button variant="default" onClick={() => setInvite({ email: '', display_name: '', reason: '' })}>Invite user</Button>
       </Group>
       <Text size="sm" c="dimmed">For people without company SSO. They set a password and an authenticator app; grant roles in Users and Roles.</Text>

@@ -40,6 +40,19 @@ internal static class DbProtections
         FROM generate_series(0, 2) AS g;
         """;
 
+    /// <summary>M3: the platform kill-switch log is append-only like the audit tables (applied by the M3VendorLock migration).</summary>
+    public const string M3AppendOnly = """
+        DO $$
+        DECLARE t text;
+        BEGIN
+            FOREACH t IN ARRAY ARRAY['lock_kill_switch'] LOOP
+                EXECUTE format('CREATE TRIGGER trg_%s_append_only BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION rdc_forbid_mutation()', t, t);
+                EXECUTE format('CREATE TRIGGER trg_%s_no_truncate BEFORE TRUNCATE ON %I FOR EACH STATEMENT EXECUTE FUNCTION rdc_forbid_mutation()', t, t);
+            END LOOP;
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rdc_app') THEN GRANT SELECT, INSERT ON lock_kill_switch TO rdc_app; END IF;
+        END $$;
+        """;
+
     public const string Up = """
         -- 1. Append-only tables: any UPDATE, DELETE or TRUNCATE raises, whatever the role.
         CREATE OR REPLACE FUNCTION rdc_forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$

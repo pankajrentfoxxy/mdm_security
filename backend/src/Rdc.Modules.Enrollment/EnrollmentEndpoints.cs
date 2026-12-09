@@ -201,8 +201,10 @@ internal static class EnrollmentEndpoints
         var caPem = (await ca.TenantCaAsync(tenantId, tenants, ct)).ExportCertificatePem();
         var updateKeys = (await kms.GetPublicKeysAsync(KeyPurpose.UpdateSigning, ct))
             .Select(k => new SigningKeyDto(k.KeyId, k.Algorithm, k.PublicKeySpkiBase64, k.NotBefore, k.NotAfter)).ToList();
+        // ADR-0022: K_dev for offline unlock-code checks, only over this mTLS/enrollment channel; the agent stores it DPAPI machine-scope.
+        var unlockKey = await kms.DeriveAsync(KeyRef.Tenant(KeyPurpose.UnlockRoot, tenantId), UnlockCodes.DeviceKeyInfo(deviceId), UnlockCodes.KeyLength, ct);
         return new EnrollResponse(deviceId, e.Id, cert.ExportCertificatePem(), caPem, e.CertNotAfter, keys,
-            new HeartbeatConfigDto(hb.EffectiveIntervalSeconds, hb.JitterPercent), updateKeys);
+            new HeartbeatConfigDto(hb.EffectiveIntervalSeconds, hb.JitterPercent), updateKeys, Convert.ToBase64String(unlockKey));
     }
 
     internal static string Normalise(string? serial) => (serial ?? "").Trim().ToUpperInvariant();

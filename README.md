@@ -1,8 +1,8 @@
-# Device Secure (code name RDC)
+# Devisafe Everywhere (code name RDC)
 
 Multi-tenant, Windows-first protection for **vendor-owned** laptops (rental and instalment fleets). It covers enrollment, heartbeat, inventory, signed commands (session lock, customer notices), tamper alerts and an append-only, hash-chained audit trail per vendor. RentFoxxy is tenant #1. Each vendor's data, signing keys and device certificate authority are isolated (ADR-0015, ADR-0016).
 
-Device Secure is an asset-protection and IT-security tool. It is **not** a surveillance tool and **not** a debt-collection tool:
+Devisafe Everywhere is an asset-protection and IT-security tool. It is **not** a surveillance tool and **not** a debt-collection tool:
 - It collects no screenshots, keystrokes, files, browser data or location.
 - No lock or notice is ever triggered automatically by a payment or ERP event.
 - The agent is disclosed and runs only on devices the vendor owns.

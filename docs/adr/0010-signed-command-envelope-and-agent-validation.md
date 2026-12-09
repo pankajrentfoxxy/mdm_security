@@ -1,6 +1,6 @@
 # ADR-0010: Signed command envelope, agent validation and signed acknowledgements
 
-Status: accepted (Phase 2)
+Status: accepted (Phase 2). **Amended by ADR-0016 (M1): per-tenant keys, CA intermediates and envelope tenant_id.**
 
 ## Context
 The backend must never be able to make a laptop do something it was not signed to do, and must never show success it did not receive

@@ -1,6 +1,6 @@
 # ADR-0008: Agent edge — separate port, client certificates, optional TLS-terminating gateway
 
-Status: accepted (Phase 1)
+Status: accepted (Phase 1). **Amended by ADR-0016 (M1): per-tenant keys, CA intermediates and envelope tenant_id.**
 
 ## Context
 Agents authenticate with an X.509 client certificate issued by the RDC device CA (ADR-0004). Production may put a load balancer

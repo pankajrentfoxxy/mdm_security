@@ -1,10 +1,24 @@
-# RentFoxxy Device Control (RDC)
+# Device Secure (code name RDC)
 
-In-house, Windows-first endpoint management for RentFoxxy's rental laptop fleet: enrollment, heartbeat, inventory, signed commands (session lock, customer notices), tamper alerts and an append-only, hash-chained audit trail.
+Multi-tenant, Windows-first protection for **vendor-owned** laptops (rental and instalment fleets). It covers enrollment, heartbeat, inventory, signed commands (session lock, customer notices), tamper alerts and an append-only, hash-chained audit trail per vendor. RentFoxxy is tenant #1. Each vendor's data, signing keys and device certificate authority are isolated (ADR-0015, ADR-0016).
 
-RDC is an asset-protection and IT-security tool. It is **not** a surveillance tool and **not** a debt-collection tool:
-no screenshots, keystrokes, files, browser data or location; no automated lock/notice from ERP events; lock is a normal Windows lock;
-offline devices cannot be locked; an OS reinstall or SSD replacement removes the agent. See `docs/privacy/data-inventory.md`.
+Device Secure is an asset-protection and IT-security tool. It is **not** a surveillance tool and **not** a debt-collection tool:
+- It collects no screenshots, keystrokes, files, browser data or location.
+- No lock or notice is ever triggered automatically by a payment or ERP event.
+- The agent is disclosed and runs only on devices the vendor owns.
+
+See `docs/privacy/data-inventory.md`.
+
+## Honest limits
+
+| What | Today |
+|---|---|
+| Lock | A normal Windows session lock. Anyone with the password can sign back in. A stronger vendor lock is planned for M3. |
+| Offline devices | They cannot be reached. Commands wait until the device connects, then expire. |
+| OS reinstall or disk swap | Removes the agent. Firmware-level persistence is not used. |
+| Defender, BitLocker, Secure Boot | Never weakened or turned off by the agent. |
+
+We never describe a device as "cannot be bypassed".
 
 ## Layout
 

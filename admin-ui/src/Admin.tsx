@@ -6,10 +6,11 @@ import { accessToken } from './auth';
 import { ErrorBox } from './ErrorBox';
 import { StepUpHint } from './Commands';
 import { formatIst } from './time';
+import { roleLabel } from './Tenancy';
 
 type Role = Schemas['Role'];
-const ROLES: Role[] = ['auditor', 'it_support', 'operations', 'finance', 'security_admin', 'security_approver', 'platform_admin'];
-const roleLabel = (r: string) => r.replaceAll('_', ' ');
+// Tenant roles only: platform roles are granted in the platform tenant, Support only through a support grant.
+const ROLES: Role[] = ['auditor', 'technician', 'operations', 'finance', 'security_admin', 'security_approver', 'tenant_admin', 'tenant_owner'];
 
 /** Export the current filter as CSV/JSON. Step-up and a reason; the export is itself recorded in the audit log. */
 export function AuditExport({ action, targetId }: { action: string; targetId: string }) {

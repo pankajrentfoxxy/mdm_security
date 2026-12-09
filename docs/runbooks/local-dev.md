@@ -50,7 +50,7 @@ New migrations must `GRANT` explicitly to `rdc_app` (there are no default privil
 
 The API listens on `http://localhost:5080` (admin) and `https://localhost:5443` (agents, client certificates, ASP.NET dev cert).
 
-1. Grant yourself Operations: sign in as `dev-operator` once (gets 403), then as `dev-platform-admin` grant the `operations` role
+1. Grant yourself Operations: sign in as `dev-operator` once (gets 403), then as `dev-platform-admin` (Tenant Admin in RentFoxxy) grant the `operations` role
    in *Users and Roles* (or `POST /v1/users/{id}/role-assignments`). Platform Admin cannot register devices (separation of duties).
 2. *Devices → Register device* with this machine's BIOS serial (`(Get-CimInstance Win32_BIOS).SerialNumber`).
 3. *Enrollment and QC* → generate a token.
@@ -61,7 +61,7 @@ The API listens on `http://localhost:5080` (admin) and `https://localhost:5443` 
 6. Simulated fleet: `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 2 --interval-seconds 20 --insecure-dev-tls`
    (uses the `dev-operator` client-credentials token from the mock OIDC server; needs the Operations role from step 1).
 
-7. Commands (Phase 2): grant `dev-itsupport` the `it_support` role (same way as step 1), then
+7. Commands (Phase 2): grant `dev-itsupport` the `technician` role (same way as step 1), then
    `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 3 --commands 100 --insecure-dev-tls`.
    Each simulated device long-polls and runs commands through the agent's own `CommandProcessor`. The run reports receipt p50/p95
    and replays forged envelopes (wrong device, replay, tampered, re-addressed, expired), which must all be refused. Exit code 0 = all checks passed.

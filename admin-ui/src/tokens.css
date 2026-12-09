@@ -1,0 +1,24 @@
+/* Device Secure design tokens. Shares DeviceSure's family palette (packages/ui/src/tokens.css in devicesure),
+   with accessible text/action shades added. Logo colours (teal-500, orange-500) are for the logo and large graphics only. */
+:root {
+  --ds-teal-50: #e3f6f8;   /* tint, selected rows */
+  --ds-teal-500: #00b3c2;  /* logo, large graphics, focus ring on dark (5.9:1 on ink) */
+  --ds-teal-700: #08919c;  /* hover on teal graphics; not for text on white (3.8:1) */
+  --ds-teal-800: #00727c;  /* primary buttons (white text 5.7:1), links, active nav */
+  --ds-orange-500: #f15a22; /* logo crescent, large highlights only (3.4:1) */
+  --ds-orange-700: #c2410c; /* orange text, "attention" accents (5.2:1) */
+  --ds-ink: #0b2a30;       /* headings, dark surfaces (sign-in tile, operator header) */
+  --ds-text: #12212a;      /* body (16.4:1) */
+  --ds-muted: #5b6d74;     /* secondary text (5.4:1) */
+  --ds-border: #d5e4e7;
+  --ds-bg: #f5f8f9;
+  --ds-surface: #ffffff;
+  /* Status: always with an icon + label, never colour alone. Reserved: never used as series/brand colours. */
+  --ds-pass: #1f7a4d;  --ds-pass-bg: #e6f4ec;
+  --ds-warn: #9a6b00;  --ds-warn-bg: #fdf3d8;
+  --ds-fail: #b42318;  --ds-fail-bg: #fdecea;
+  --ds-radius: 12px;
+  --ds-radius-lg: 16px;
+  --ds-font: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --ds-font-mono: "JetBrains Mono", Consolas, monospace; /* unlock codes, ids */
+}

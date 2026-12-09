@@ -44,7 +44,7 @@ if (args.Contains("--create-owner"))
     if (args.Length < i + 4) throw new ArgumentException("usage: --create-owner <tenant-slug> <email> <display name>");
     var token = await IdentityCli.CreateOwnerAsync(app.Services, args[i + 1], args[i + 2], args[i + 3]);
     Console.WriteLine($"Setup token (valid 72 h, shown once): {token}");
-    Console.WriteLine("Open the admin UI → \"First sign-in\" and paste it, or POST /v1/auth/setup.");
+    Console.WriteLine("Open <admin-ui>/setup?token=<token> to choose a password and add the authenticator app.");
     return;
 }
 RdcHost.ConfigurePipeline(app);

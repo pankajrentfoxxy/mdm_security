@@ -101,3 +101,15 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | M0-3 | DeviceSure device link key = BIOS serial + manufacturer. The DeviceSure fingerprint is confirmation only, because it changes on part swaps. | Medium: M6 matching rule. |
 | M0-4 | Tenant #1 (RentFoxxy) uses RentFoxxy's DeviceSure `Organization.id` if it is known before M1. Otherwise it gets a new UUID, linked later through `devicesure_org_id`. | Low. |
 
+
+## Assumptions introduced in Phase M1
+
+| # | Assumption | Impact if reversed |
+|---|---|---|
+| M1-1 | RentFoxxy's DeviceSure `Organization.id` was not known before M1, so tenant #1 has the fixed id `0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01`. It is linked later through `tenants.devicesure_org_id` (M0-4). | Low: a link column, not the key. |
+| M1-2 | The platform tenant has the fixed id `00000000-0000-4000-8000-000000000001` (slug `platform`). It owns no devices. | Low. |
+| M1-3 | The existing static IdP (`Auth:Issuer`) belongs to RentFoxxy (`Auth:TenantId`). Other vendors use built-in accounts or their own OIDC issuer. | Low: config. |
+| M1-4 | ERP/CRM sync stays single-tenant (RentFoxxy, `Erp:TenantId`) until per-tenant connectors in M4. Reconcile for other tenants answers 409 `erp_not_connected`. | Medium: M4 connector design. |
+| M1-5 | Support grants are read-only (role Support) and last 4 h. There is no write-capable support mode. | Low: a new role if a write mode is ever needed. |
+| M1-6 | The organisation slug is entered at sign-in rather than discovered from the email, so the same email can exist in two vendors without an enumeration oracle. | Low: UX. |
+| M1-7 | The same BIOS serial in two tenants is flagged to the operator for review only and is never blocked: devices are resold between vendors. | Low. |

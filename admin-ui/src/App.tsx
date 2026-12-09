@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, AppShell, Badge, Button, Group, Loader, NavLink, Stack, Table, Text, TextInput, Title } from '@mantine/core';
+import { Alert, AppShell, Badge, Button, Group, Image, Loader, NavLink, Stack, Table, Text, TextInput, Title } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { DeviceDetail, DeviceList, QcScreen } from './Devices';
 import { CommandCenter, CommandDetail } from './Commands';
 import { FleetOverview, PolicyManager } from './Fleet';
-import { accessToken, login, logout } from './auth';
+import { accessToken, logout } from './auth';
 import { formatIst } from './time';
 import { RecoveryCases } from './Recovery';
 import { ErpSync } from './Erp';
 import { AuditExport, UserActions, BreakGlassPanel } from './Admin';
+import { OperatorConsole, OrganisationSettings, roleLabel, Setup, SignIn, SupportAccess, SupportBanner, TenantSwitcher } from './Tenancy';
 
-type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users';
+type Page = 'home' | 'fleet' | 'devices' | 'commands' | 'policies' | 'qc' | 'recovery' | 'erp' | 'audit' | 'users' | 'tenants' | 'support' | 'org';
 
 export function App() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -27,22 +28,20 @@ export function App() {
     queryFn: async () => (await api.GET('/v1/me')).data!,
   });
 
+  const setupToken = window.location.pathname === '/setup' ? new URLSearchParams(window.location.search).get('token') : null;
+  if (setupToken) return <Setup token={setupToken} />;
   if (signedIn === null) return <Loader m="xl" />;
-  if (!signedIn)
-    return (
-      <Stack align="center" mt={120}>
-        <Title order={2}>RentFoxxy Device Control</Title>
-        <Text c="dimmed">Sign in with your company account. Multi-factor authentication is required.</Text>
-        <Button onClick={() => void login()}>Sign in</Button>
-      </Stack>
-    );
+  if (!signedIn) return <SignIn />;
 
   const perms = new Set(me.data?.permissions ?? []);
   return (
     <AppShell header={{ height: 56 }} navbar={{ width: 220, breakpoint: 'sm' }} padding="md">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
-          <Title order={4}>RentFoxxy Device Control</Title>
+          <Group gap="sm">
+            <Image src="/device-secure-logo.svg" alt="Device Secure" h={30} w="auto" />
+            {me.data && <TenantSwitcher me={me.data} />}
+          </Group>
           <Group>
             {me.data && <Text size="sm">{me.data.display_name}</Text>}
             <Button variant="subtle" size="xs" onClick={() => void logout()}>Sign out</Button>
@@ -60,11 +59,18 @@ export function App() {
         {perms.has('erp_sync_read') && <NavLink label="ERP Sync" active={page === 'erp'} onClick={() => setPage('erp')} />}
         {perms.has('audit_read') && <NavLink label="Audit Explorer" active={page === 'audit'} onClick={() => setPage('audit')} />}
         {perms.has('users_read') && <NavLink label="Users and Roles" active={page === 'users'} onClick={() => setPage('users')} />}
+        {perms.has('support_grant_approve') && <NavLink label="Support access" active={page === 'support'} onClick={() => setPage('support')} />}
+        {perms.has('system_config') && <NavLink label="Organisation" active={page === 'org'} onClick={() => setPage('org')} />}
+        {perms.has('platform_tenants_read') && <NavLink label="Tenants" active={page === 'tenants'} onClick={() => setPage('tenants')} />}
       </AppShell.Navbar>
       <AppShell.Main>
         {me.isLoading && <Loader />}
         {me.error && <ErrorBox error={me.error} />}
+        {me.data && <SupportBanner me={me.data} />}
         {me.data && page === 'home' && <Home me={me.data} />}
+        {me.data && page === 'tenants' && <OperatorConsole perms={perms} />}
+        {me.data && page === 'support' && <SupportAccess />}
+        {me.data && page === 'org' && <OrganisationSettings />}
         {me.data && page === 'devices' && !deviceId && <DeviceList canRegister={perms.has('device_register')} onOpen={setDeviceId} />}
         {me.data && page === 'fleet' && <FleetOverview />}
         {me.data && page === 'devices' && deviceId && <DeviceDetail id={deviceId} perms={perms} onBack={() => setDeviceId(null)} />}
@@ -85,8 +91,9 @@ function Home({ me }: { me: Schemas['MeDto'] }) {
   return (
     <Stack>
       <Title order={3}>Signed in as {me.display_name}</Title>
+      {me.tenant && <Text>{me.tenant.is_platform ? 'Device Secure platform' : me.tenant.display_name}</Text>}
       <Text size="sm" c="dimmed">Data as of {formatIst(me.as_of)}</Text>
-      <Group>{me.roles.map((r) => <Badge key={r}>{r.replace('_', ' ')}</Badge>)}</Group>
+      <Group>{me.roles.map((r) => <Badge key={r}>{roleLabel(r)}</Badge>)}</Group>
     </Stack>
   );
 }
@@ -158,7 +165,7 @@ function Users({ me, perms }: { me: Schemas['MeDto']; perms: Set<string> }) {
               <Table.Td>
                 <Group gap={4}>
                   {u.roles.filter((r) => !r.revoked_at).map((r) => (
-                    <Badge key={r.id} variant="light">{r.role}{r.expires_at && ` until ${formatIst(r.expires_at)}`}</Badge>
+                    <Badge key={r.id} variant="light">{roleLabel(r.role)}{r.expires_at && ` until ${formatIst(r.expires_at)}`}</Badge>
                   ))}
                 </Group>
               </Table.Td>

@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import type { paths, components } from './schema';
-import { accessToken } from '../auth';
+import { accessToken, activeGrant } from '../auth';
 
 export type Schemas = components['schemas'];
 
@@ -20,6 +20,9 @@ const auth: Middleware = {
   async onRequest({ request }) {
     const token = await accessToken();
     if (token) request.headers.set('Authorization', `Bearer ${token}`);
+    const grant = activeGrant();
+    // Platform calls always run in the platform tenant; everything else acts inside the granted tenant.
+    if (grant && !new URL(request.url).pathname.startsWith('/v1/platform')) request.headers.set('X-Rdc-Support-Grant', grant);
     // Every write carries a fresh Idempotency-Key; retries of the same call reuse the same Request object.
     if (request.method !== 'GET' && !request.headers.has('Idempotency-Key'))
       request.headers.set('Idempotency-Key', crypto.randomUUID());

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 144" role="img" aria-label="Device Secure">
+  <g>
+    <path d="M74 6 C104 8 120 32 120 62 C120 98 96 124 66 140" fill="none" stroke="#f15a22" stroke-width="9" stroke-linecap="round"/>
+    <path d="M10 14 Q10 10 14 10 H62 C90 10 106 32 106 60 C106 92 86 116 58 130 L20 112 Q10 107 10 98 Z" fill="#00b3c2"/>
+    <circle cx="56" cy="56" r="14" fill="#ffffff"/>
+    <path d="M49 64 L44 94 Q44 97 47 97 H65 Q68 97 68 94 L63 64 Z" fill="#ffffff"/>
+  </g>
+  <!-- Wordmark: Plus Jakarta Sans 700 (DeviceSure family font). Outline the text before print use. -->
+  <text x="146" y="96" font-family="'Plus Jakarta Sans','Segoe UI',system-ui,sans-serif" font-size="72" font-weight="700" letter-spacing="-1.5">
+    <tspan fill="#00b3c2">device</tspan><tspan fill="#0b2a30">secure</tspan>
+  </text>
+</svg>

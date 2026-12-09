@@ -1,6 +1,6 @@
 # ADR-0014: Break-glass is a sealed account activated by two admins for 4 hours
 
-Status: accepted (Phase 3)
+Status: accepted (Phase 3). **Amended by ADR-0017 (M1): per-tenant roles and support grants.**
 
 ## Context
 If the identity provider's admin group or every Security Approver is unavailable during an incident, someone still needs to act. A standing super-user would defeat separation of duties.

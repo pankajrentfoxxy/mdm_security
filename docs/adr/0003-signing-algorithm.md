@@ -1,6 +1,6 @@
 # ADR-0003: ECDSA P-256 (ES256) over RFC 8785 canonical JSON
 
-Status: accepted (Phase 0)
+Status: accepted (Phase 0). **Amended by ADR-0016 (M1): per-tenant keys, CA intermediates and envelope tenant_id.**
 
 ## Context
 Commands, update manifests and audit digests must be signed with a KMS/HSM-held key the backend never sees. The reference deployment is Azure (Key Vault) with AWS documented (D5).

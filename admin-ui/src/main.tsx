@@ -1,11 +1,25 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MantineProvider } from '@mantine/core';
+import { MantineProvider, createTheme } from '@mantine/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '@mantine/core/styles.css';
+import './tokens.css';
 import './chart.css';
 import { userManager, startIdleTimer } from './auth';
 import { App } from './App';
+
+// Device Secure brand (docs/brand/tokens.css): teal-800 is the action colour (white text 5.7:1); 500 is for the logo only.
+const theme = createTheme({
+  primaryColor: 'ds',
+  primaryShade: 8,
+  colors: {
+    ds: ['#e3f6f8', '#c4ecf0', '#9fdfe6', '#6fcfd8', '#3cc0cc', '#00b3c2', '#00a2b0', '#08919c', '#00727c', '#005a62'],
+  },
+  fontFamily: 'var(--ds-font)',
+  fontFamilyMonospace: 'var(--ds-font-mono)',
+  headings: { fontFamily: 'var(--ds-font)' },
+  defaultRadius: 'md',
+});
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -17,7 +31,7 @@ async function boot() {
   startIdleTimer();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <MantineProvider>
+      <MantineProvider theme={theme}>
         <QueryClientProvider client={queryClient}>
           <App />
         </QueryClientProvider>

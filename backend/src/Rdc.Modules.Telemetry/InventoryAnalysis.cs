@@ -53,7 +53,10 @@ internal static class InventoryAnalysis
     {
         var before = Keys(baseline).GroupBy(k => k.Key).ToDictionary(g => g.Key, g => g.First());
         var after = Keys(current).GroupBy(k => k.Key).ToDictionary(g => g.Key, g => g.First());
-        return before.Where(b => !after.ContainsKey(b.Key)).Select(b => new ComponentChange(b.Value.Class, "removed", b.Value.Label))
+        // A class missing entirely from this report was not read (e.g. battery data not ready just after boot), not removed.
+        // ponytail: so removing the only battery goes unreported; a swap still shows as removed + added.
+        var reported = after.Values.Select(a => a.Class).ToHashSet();
+        return before.Where(b => !after.ContainsKey(b.Key) && reported.Contains(b.Value.Class)).Select(b => new ComponentChange(b.Value.Class, "removed", b.Value.Label))
             .Concat(after.Where(a => !before.ContainsKey(a.Key)).Select(a => new ComponentChange(a.Value.Class, "added", a.Value.Label)))
             .OrderBy(x => x.Class, StringComparer.Ordinal).ThenBy(x => x.Change, StringComparer.Ordinal).ThenBy(x => x.Label, StringComparer.Ordinal).ToList();
     }

@@ -36,6 +36,18 @@ public sealed class M2Tests
     }
 
     [Fact]
+    public void A_part_class_missing_from_a_report_is_unread_not_removed()
+    {
+        // Real laptop (Phase S): battery data was not ready just after boot and the report listed no batteries.
+        var withBattery = Components();
+        withBattery["batteries"] = new JsonArray(new JsonObject { ["serial"] = "B1", ["design_capacity_mwh"] = 56047 });
+        Assert.Empty(InventoryAnalysis.Diff(withBattery, Components()));
+        var swapped = Components();
+        swapped["batteries"] = new JsonArray(new JsonObject { ["serial"] = "B2", ["design_capacity_mwh"] = 56047 });
+        Assert.Equal(2, InventoryAnalysis.Diff(withBattery, swapped).Count); // a real swap still alerts
+    }
+
+    [Fact]
     public void Only_regressions_raise_posture_findings_and_a_first_snapshot_raises_none()
     {
         Assert.Empty(InventoryAnalysis.Transitions(null, Snapshot(bitlocker: "off")));

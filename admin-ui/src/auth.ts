@@ -22,6 +22,7 @@ const builtIn = (): BuiltIn | null => {
   const b = JSON.parse(sessionStorage.getItem(BUILT_IN) ?? 'null') as BuiltIn | null;
   return b && new Date(b.expiresAt) > new Date() ? b : null;
 };
+export const isBuiltInSession = () => !!builtIn();
 export const setBuiltInSession = (token: string, expiresAt: string) => sessionStorage.setItem(BUILT_IN, JSON.stringify({ token, expiresAt }));
 
 export async function accessToken(): Promise<string | null> {

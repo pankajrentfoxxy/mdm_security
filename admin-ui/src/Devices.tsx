@@ -33,6 +33,8 @@ export function PresenceBadge({ presence }: { presence: string }) {
 }
 
 const label = (s: string) => s.replaceAll('_', ' ');
+// The agent endpoint is this console's host on the agent port (dev: the local API's agent port).
+const AGENT_URL = import.meta.env.DEV ? 'https://localhost:5443/' : `https://${window.location.hostname}:8443/`;
 const POWER: Record<string, string> = { ac: 'Plugged in', battery: 'On battery' };
 const NETWORK: Record<string, string> = { wired: 'Wired', wifi: 'Wi-Fi', cellular: 'Mobile data', none: 'No network' };
 const MANAGED_BY: Record<string, string> = { rdc_only: 'Devisafe Everywhere only', co_managed: "Shared with the customer's IT", customer_mdm: "The customer's own MDM" };
@@ -381,7 +383,7 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
           {createToken.error && <ErrorBox error={createToken.error} />}
           {token && (
             <Alert mt="md" color="blue" title="Enrollment token (shown once, valid 24 h, single use)">
-              <Code block>{`msiexec /i rdc-agent.msi AGENT_ENDPOINT=<agent URL> ENROLL_TOKEN=${token.token} /qn`}</Code>
+              <Code block>{`msiexec /i rdc-agent.msi AGENT_ENDPOINT=${AGENT_URL} ENROLL_TOKEN=${token.token} /qn /l*v install.log`}</Code>
               <Group mt="xs">
                 <CopyButton value={token.token}>{({ copied, copy }) => <Button size="xs" onClick={copy}>{copied ? 'Copied' : 'Copy token'}</Button>}</CopyButton>
                 <Text size="xs">Expires {formatIst(token.expires_at)}. Generating a new token invalidates this one.</Text>

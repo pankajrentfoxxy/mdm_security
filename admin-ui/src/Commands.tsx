@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Alert, Anchor, Badge, Button, Checkbox, Code, Group, Modal, Paper, Select, SimpleGrid, Stack, Table, Text, Textarea, Timeline, Title,
+  Alert, Anchor, Badge, Button, Checkbox, Code, Group, Modal, Paper, PasswordInput, Select, SimpleGrid, Stack, Table, Text, TextInput, Textarea, Timeline, Title,
 } from '@mantine/core';
 import { api, ApiError, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
-import { stepUp } from './auth';
+import { isBuiltInSession, setBuiltInSession, stepUp } from './auth';
 import { formatIst } from './time';
 import { approvalView } from './approval';
 import { IconAlertTriangle, IconClockHour4, IconGauge, IconTerminal2 } from '@tabler/icons-react';
@@ -46,10 +46,35 @@ export function StateBadge({ state }: { state: string }) {
 
 export function StepUpHint({ error }: { error: unknown }) {
   if (!(error instanceof ApiError) || error.code !== 'step_up_required') return <ErrorBox error={error} />;
-  return (
+  return isBuiltInSession() ? <BuiltInStepUp /> : (
     <Alert color="yellow" title="Re-authentication needed">
       This action needs a fresh sign-in with multi-factor authentication.
       <Button size="xs" ml="sm" onClick={() => void stepUp()}>Re-authenticate</Button>
+    </Alert>
+  );
+}
+
+/** Built-in accounts confirm in place (signing in again is the step-up), so the open form and its inputs are kept. */
+function BuiltInStepUp() {
+  const me = useQueryClient().getQueryData<Schemas['MeDto']>(['me']);
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const confirm = useMutation({
+    mutationFn: async () => (await api.POST('/v1/auth/login', {
+      body: { organisation: me?.tenant?.slug ?? '', email: me?.email ?? '', password, code: code.trim() },
+    })).data!,
+    onSuccess: (r) => setBuiltInSession(r.access_token, r.expires_at),
+  });
+  if (confirm.isSuccess) return <Alert color="green" title="Confirmed">Now press the button again to finish (within 5 minutes).</Alert>;
+  return (
+    <Alert color="yellow" title="Confirm it's you">
+      <Text size="sm" mb="xs">This action needs your password and a fresh code from your authenticator app.</Text>
+      <Group align="flex-end" gap="xs">
+        <PasswordInput size="xs" label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="current-password" />
+        <TextInput size="xs" label="6-digit code" w={110} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value)} autoComplete="one-time-code" />
+        <Button size="xs" loading={confirm.isPending} disabled={!password || code.trim().length !== 6} onClick={() => confirm.mutate()}>Confirm</Button>
+      </Group>
+      {confirm.error && <ErrorBox error={confirm.error} />}
     </Alert>
   );
 }

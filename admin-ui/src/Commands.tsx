@@ -70,7 +70,7 @@ function BuiltInStepUp() {
     <Alert color="yellow" title="Confirm it's you">
       <Text size="sm" mb="xs">This action needs your password and a fresh code from your authenticator app.</Text>
       <Group align="flex-end" gap="xs">
-        <PasswordInput size="xs" label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="current-password" />
+        <PasswordInput size="xs" w={170} label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="current-password" />
         <TextInput size="xs" label="6-digit code" w={110} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value)} autoComplete="one-time-code" />
         <Button size="xs" loading={confirm.isPending} disabled={!password || code.trim().length !== 6} onClick={() => confirm.mutate()}>Confirm</Button>
       </Group>

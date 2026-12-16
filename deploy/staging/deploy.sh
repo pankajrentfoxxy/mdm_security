@@ -24,7 +24,6 @@ sed -i "s/^RELEASE=.*/RELEASE=$1/" .env
 docker compose up -d postgres minio minio-init
 docker compose run --rm -T api --migrate < /dev/null   # -T and /dev/null: do not swallow the rest of this script
 docker compose up -d api ui
-docker image prune -f >/dev/null
 docker compose ps
 REMOTE
 echo "Deployed $RELEASE"

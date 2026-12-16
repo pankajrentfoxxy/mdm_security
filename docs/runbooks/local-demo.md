@@ -25,4 +25,8 @@ For trying the console locally. Simulated laptops only: **nothing is installed o
 6. Start the console: `cd admin-ui && npm run dev`, open http://localhost:5173, choose **Sign in with company SSO**, enter the user name
    `dev-operator` (or `dev-itsupport` to approve requests), and in the claims box paste
    `{ "amr": ["pwd","mfa"], "aud": ["rdc-api"], "email": "you@dev.local", "name": "You" }`.
-7. Screenshots for review: `cd admin-ui && npm run screenshots -- <out-dir>`.
+7. Check the tracking screens end to end (changes demo data, takes up to 12 minutes): `cd admin-ui && node scripts/check-tracking.mjs <out-dir>`.
+   Alert email needs `Smtp__PickupDirectory=<folder> Smtp__From=alerts@demo.example` on the API in step 4; it then writes files and sends nothing.
+8. Check assign, lock and remote wipe end to end (simulated laptops only): add `Wipe__ConsolePermits=true` to the local API in step 4, then
+   `cd admin-ui && node scripts/check-wipe.mjs <out-dir>`.
+9. Screenshots for review: `cd admin-ui && npm run screenshots -- <out-dir>`.

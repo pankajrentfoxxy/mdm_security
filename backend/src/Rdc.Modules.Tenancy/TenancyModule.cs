@@ -50,6 +50,10 @@ internal sealed class Tenant : IPlatformEntity
     public string? SupportContact { get; set; }
     /// <summary>Alert "device offline longer than N days" (prompt alert catalogue, default 3).</summary>
     public int OfflineAlertDays { get; set; } = 3;
+    /// <summary>ADR-0025: precise location in Lost mode. Off until the organisation switches it on.</summary>
+    public bool LocationEnabled { get; set; }
+    /// <summary>ADR-0025: list of machine-wide installed software. Off until the organisation switches it on.</summary>
+    public bool SoftwareInventoryEnabled { get; set; }
     public Guid? DevicesureOrgId { get; set; }
     public TenantStatus Status { get; set; } = TenantStatus.Active;
     public string? SuspendedReason { get; set; }
@@ -112,7 +116,8 @@ internal sealed class TenantDirectory(RdcDbContext db) : ITenants
             .ExecuteUpdateAsync(u => u.SetProperty(t => t.DeviceCaCertificatePem, certificatePem), ct);
 
     internal static TenantInfo? Info(Tenant? t) => t is null ? null : new TenantInfo(t.Id, t.Slug, t.DisplayName, Snake.ToSnake(t.Status.ToString()),
-        t.Plan, t.IsPlatform, t.DeviceQuota, t.SupportContact, t.DeviceCaCertificatePem, t.OfflineAlertDays, t.CustomerType);
+        t.Plan, t.IsPlatform, t.DeviceQuota, t.SupportContact, t.DeviceCaCertificatePem, t.OfflineAlertDays, t.CustomerType,
+        t.LocationEnabled, t.SoftwareInventoryEnabled);
 }
 
 internal static partial class TenancyEndpoints
@@ -149,7 +154,7 @@ internal static partial class TenancyEndpoints
 
     private static TenantDto Dto(Tenant t, long? devices = null) => new(t.Id, t.Slug, t.LegalName, t.DisplayName, t.RegistrationNo, t.Gstin,
         Snake.ToSnake(t.KycStatus.ToString()), t.Plan, t.DeviceQuota, t.Region, t.SupportContact, t.DevicesureOrgId, Snake.ToSnake(t.Status.ToString()),
-        t.SuspendedReason, t.IsPlatform, t.CreatedAt, devices, t.OfflineAlertDays, t.CustomerType);
+        t.SuspendedReason, t.IsPlatform, t.CreatedAt, devices, t.OfflineAlertDays, t.CustomerType, t.LocationEnabled, t.SoftwareInventoryEnabled);
 
     private static bool BadReason(string? r) => string.IsNullOrWhiteSpace(r) || r.Trim().Length < 10;
 
@@ -249,7 +254,8 @@ internal static partial class TenancyEndpoints
     private static async Task<IResult> Current(RdcDbContext db, TenantContext tenant, CancellationToken ct) =>
         TypedResults.Ok(Dto(await db.Set<Tenant>().AsNoTracking().FirstAsync(t => t.Id == tenant.Required, ct)));
 
-    private static async Task<IResult> UpdateSettings(UpdateTenantSettingsRequest req, RdcDbContext db, TenantContext tenant, IAuditLog audit, CancellationToken ct)
+    private static async Task<IResult> UpdateSettings(UpdateTenantSettingsRequest req, RdcDbContext db, TenantContext tenant, IAuditLog audit,
+        ISoftwareInventory software, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.DisplayName) || req.DisplayName.Length > 100) return Problems.Of(400, "invalid_name");
         if (req.SupportContact is { Length: > 200 }) return Problems.Of(400, "invalid_support_contact");
@@ -257,14 +263,20 @@ internal static partial class TenancyEndpoints
         if (BadReason(req.Reason)) return Problems.Of(400, "reason_required");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var t = await db.Set<Tenant>().FirstAsync(x => x.Id == tenant.Required, ct);
-        var before = new JsonObject { ["display_name"] = t.DisplayName, ["support_contact"] = t.SupportContact, ["offline_alert_days"] = t.OfflineAlertDays };
+        static JsonObject Snapshot(Tenant t) => new()
+        {
+            ["display_name"] = t.DisplayName, ["support_contact"] = t.SupportContact, ["offline_alert_days"] = t.OfflineAlertDays,
+            ["location_enabled"] = t.LocationEnabled, ["software_inventory_enabled"] = t.SoftwareInventoryEnabled,
+        };
+        var before = Snapshot(t);
         t.DisplayName = req.DisplayName.Trim();
         t.SupportContact = req.SupportContact?.Trim();
         t.OfflineAlertDays = req.OfflineAlertDays ?? t.OfflineAlertDays;
+        t.LocationEnabled = req.LocationEnabled ?? t.LocationEnabled;
+        t.SoftwareInventoryEnabled = req.SoftwareInventoryEnabled ?? t.SoftwareInventoryEnabled;
         await db.SaveChangesAsync(ct);
-        await audit.AppendAsync(new AuditEntry("tenant.settings_changed", "tenant", t.Id.ToString(), before,
-            new JsonObject { ["display_name"] = t.DisplayName, ["support_contact"] = t.SupportContact, ["offline_alert_days"] = t.OfflineAlertDays },
-            req.Reason.Trim()), ct);
+        if (!t.SoftwareInventoryEnabled) await software.DeleteAllAsync(ct);
+        await audit.AppendAsync(new AuditEntry("tenant.settings_changed", "tenant", t.Id.ToString(), before, Snapshot(t), req.Reason.Trim()), ct);
         await tx.CommitAsync(ct);
         return TypedResults.Ok(Dto(t));
     }

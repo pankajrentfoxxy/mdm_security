@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.Extensions.DependencyInjection;
 using Rdc.Platform;
 
 namespace Rdc.Modules.Security;
@@ -8,10 +9,20 @@ public sealed class SecurityModule : IModule
 {
     public string Name => "Security";
 
-    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
-        Microsoft.Extensions.DependencyInjection.ServiceCollectionServiceExtensions.AddScoped<ISecurityEvents, SecurityEventService>(services);
+    public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config)
+    {
+        services.AddScoped<ISecurityEvents, SecurityEventService>();
+        services.Configure<SmtpOptions>(config.GetSection("Smtp"));
+        services.AddHttpClient(PublicHttp.Client, c => c.Timeout = TimeSpan.FromSeconds(15)).ConfigurePrimaryHttpMessageHandler(PublicHttp.Handler);
+        services.AddSingleton<AlertDeliveryWorker>();
+        services.AddHostedService(sp => sp.GetRequiredService<AlertDeliveryWorker>());
+    }
 
-    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => SecurityEndpoints.Map(app);
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app)
+    {
+        SecurityEndpoints.Map(app);
+        AlertChannelEndpoints.Map(app);
+    }
 }
 
 internal enum SecurityEventType

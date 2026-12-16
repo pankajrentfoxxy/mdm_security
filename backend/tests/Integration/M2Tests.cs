@@ -16,7 +16,7 @@ namespace Rdc.IntegrationTests;
 /// <summary>M2: component baselines and posture alerts, alert workflow, lifecycle with verifier, signed updates, rate limits, mass action.</summary>
 public sealed class M2Tests(RdcFixture f) : PipelineTestBase(f)
 {
-    private static JsonObject InventoryV2(string serial, string ramSerial = "RAM-A1", string bitlocker = "on", string defender = "on") => new()
+    internal static JsonObject InventoryV2(string serial, string ramSerial = "RAM-A1", string bitlocker = "on", string defender = "on") => new()
     {
         ["schema_version"] = 2, ["manufacturer"] = "Dell Inc.", ["model"] = "Latitude 5420", ["serial_number"] = serial,
         ["bios_vendor"] = "Dell Inc.", ["bios_version"] = "1.30.0", ["os_edition"] = "Windows 11 Pro", ["os_build"] = "10.0.22631.4460",

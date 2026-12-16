@@ -173,6 +173,20 @@ internal sealed partial class SessionBridge(AgentSettings settings, ILogger<Sess
         finally { _uiGate.Release(); }
     }
 
+    /// <summary>Puts the Lost mode banner on the console user's screen, or takes it away (null). Asked again before every position.</summary>
+    public async Task<BannerState> LostBannerAsync(string? text, CancellationToken ct)
+    {
+        await _uiGate.WaitAsync(ct);
+        try
+        {
+            var id = Guid.NewGuid();
+            var (answer, error) = await AskAsync(id, new JsonObject { ["op"] = "lost_banner", ["command_id"] = id.ToString(), ["text"] = text }, TimeSpan.FromSeconds(30), ct);
+            return error == "user_not_logged_on" ? BannerState.NobodySignedIn
+                : answer?["result_code"]?.GetValue<string>() == "ok" ? BannerState.Shown : BannerState.Failed;
+        }
+        finally { _uiGate.Release(); }
+    }
+
     private void StartHost(uint session)
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "RdcSessionHost.exe");

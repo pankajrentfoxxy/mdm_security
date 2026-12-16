@@ -217,6 +217,73 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/devices/import:
+    post:
+      tags:
+        - Devices
+      summary: 'Register many devices from CSV (asset_id, serial_number, manufacturer, model, business_critical). All or nothing; dry_run only checks.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportDevicesRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportDevicesResult'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/fleet/compliance:
+    get:
+      tags:
+        - Fleet
+      summary: 'Security baseline across enrolled devices. Read-only: it reports what devices said, and changes nothing on them.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComplianceDto'
+  /v1/fleet/export:
+    get:
+      tags:
+        - Fleet
+      summary: 'Every device with its tracking and security state, as CSV. Recorded in the audit log.'
+      parameters:
+        - name: reason
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '413':
+          description: Payload Too Large
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/fleet/summary:
     get:
       tags:
@@ -407,6 +474,98 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/software:
+    post:
+      tags:
+        - Agent
+      summary: Machine-wide installed software; replaces the previous list. 409 when the organisation has it switched off.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/software':
+    get:
+      tags:
+        - Software
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceSoftwareDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/software:
+    get:
+      tags:
+        - Software
+      summary: 'Installed software across all devices with the number of devices, most common first (at most 500). q searches name and publisher.'
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SoftwareSummaryDto'
+  /v1/software/devices:
+    get:
+      tags:
+        - Software
+      summary: 'Devices that have a program (exact name, optionally one version). At most 500.'
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string
+        - name: version
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SoftwareDeviceDto'
   '/v1/devices/{id}/commands':
     post:
       tags:
@@ -489,6 +648,32 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '422':
           description: Unprocessable Entity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  /v1/agents/location:
+    post:
+      tags:
+        - Agent
+      summary: 'One location attempt in Lost mode. 409 lost_mode_not_active: the agent must end Lost mode and stop collecting.'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonObject'
+        required: true
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
           content:
             application/problem+json:
               schema:
@@ -2627,6 +2812,209 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/lost-modes':
+    get:
+      tags:
+        - Lost mode
+      summary: 'Lost mode history of a device, newest first. Holds no positions.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LostModeDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/locations':
+    get:
+      tags:
+        - Lost mode
+      summary: 'Positions reported in Lost mode, newest first (at most 500; kept 90 days). Every call is recorded in the audit log.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LocationSampleDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipes':
+    get:
+      tags:
+        - Remote wipe
+      summary: 'Remote wipes of a device, newest first. started is not proof: only verified is.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WipeDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipes/{wipeId}/verify':
+    post:
+      tags:
+        - Remote wipe
+      summary: Record independent evidence that the laptop was erased. Not by the requester.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: wipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyWipeRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipeDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipe-permit':
+    get:
+      tags:
+        - Remote wipe
+      summary: Whether this laptop may be wiped at all. Every wipe still needs its request and two approvers.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipePermitDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    put:
+      tags:
+        - Remote wipe
+      summary: 'Allow wipe for one laptop for 7 days, or stop allowing it. Stopping also stops a wipe that the laptop has not picked up yet.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetWipePermitRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipePermitDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/notice-templates:
     get:
       tags:
@@ -3181,6 +3569,112 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  /v1/alert-channels:
+    get:
+      tags:
+        - Security
+      summary: 'Where alerts are sent outside the console, with the state of recent deliveries.'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AlertChannelDto'
+    post:
+      tags:
+        - Security
+      summary: Add an email address or an https webhook. Webhook calls are signed like ERP calls (docs/erp/events.md); the secret is shown once.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAlertChannelRequest'
+        required: true
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertChannelCreatedDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/alert-channels/{id}/disable':
+    post:
+      tags:
+        - Security
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertChannelActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertChannelDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/alert-channels/{id}/test':
+    post:
+      tags:
+        - Security
+      summary: Queue a test message; the result appears in the channel list within about 15 seconds.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Accepted
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/recovery-cases:
     get:
       tags:
@@ -3650,6 +4144,73 @@ components:
           type:
             - 'null'
             - string
+    AlertChannelActionRequest:
+      required:
+        - reason
+      type: object
+      properties:
+        reason:
+          type: string
+    AlertChannelCreatedDto:
+      required:
+        - channel
+        - signing_secret
+      type: object
+      properties:
+        channel:
+          $ref: '#/components/schemas/AlertChannelDto'
+        signing_secret:
+          type:
+            - 'null'
+            - string
+    AlertChannelDto:
+      required:
+        - id
+        - kind
+        - name
+        - target
+        - min_severity
+        - enabled
+        - created_at
+        - pending
+        - last_delivered_at
+        - last_error
+        - last_error_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        name:
+          type: string
+        target:
+          type: string
+        min_severity:
+          type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        pending:
+          type: integer
+          format: int32
+        last_delivered_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        last_error:
+          type:
+            - 'null'
+            - string
+        last_error_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
     ApprovalDto:
       required:
         - approver_id
@@ -3683,6 +4244,10 @@ components:
         decision:
           type: string
         comment:
+          type:
+            - 'null'
+            - string
+        confirm_asset_id:
           type:
             - 'null'
             - string
@@ -3990,6 +4555,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/NoticeDto'
+        wipe:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/WipeDto'
     CommandDto:
       required:
         - id
@@ -4104,6 +4673,54 @@ components:
         at:
           type: string
           format: date-time
+    ComplianceCheckDto:
+      required:
+        - check
+        - passing
+        - failing
+        - unknown
+      type: object
+      properties:
+        check:
+          type: string
+        passing:
+          type: integer
+          format: int32
+        failing:
+          type: integer
+          format: int32
+        unknown:
+          type: integer
+          format: int32
+    ComplianceDto:
+      required:
+        - devices
+        - compliant
+        - needs_attention
+        - unknown
+        - checks
+        - as_of
+      type: object
+      properties:
+        devices:
+          type: integer
+          format: int32
+        compliant:
+          type: integer
+          format: int32
+        needs_attention:
+          type: integer
+          format: int32
+        unknown:
+          type: integer
+          format: int32
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComplianceCheckDto'
+        as_of:
+          type: string
+          format: date-time
     ComponentBaselineDto:
       required:
         - source
@@ -4202,6 +4819,25 @@ components:
           type:
             - 'null'
             - string
+    CreateAlertChannelRequest:
+      required:
+        - kind
+        - name
+        - target
+        - min_severity
+        - reason
+      type: object
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        target:
+          type: string
+        min_severity:
+          type: string
+        reason:
+          type: string
     CreateCommandRequest:
       required:
         - type
@@ -4723,6 +5359,21 @@ components:
         created_at:
           type: string
           format: date-time
+    DeviceSoftwareDto:
+      required:
+        - reported_at
+        - items
+      type: object
+      properties:
+        reported_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SoftwareItemDto'
     DeviceUpdateSettingsDto:
       required:
         - ring
@@ -5224,6 +5875,9 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/JsonObject'
+        software_inventory:
+          type: boolean
+          default: false
     IdentityProviderDto:
       required:
         - id
@@ -5248,6 +5902,57 @@ components:
         created_at:
           type: string
           format: date-time
+    ImportDevicesRequest:
+      required:
+        - csv
+        - dry_run
+        - reason
+      type: object
+      properties:
+        csv:
+          type: string
+        dry_run:
+          type: boolean
+        reason:
+          type: string
+    ImportDevicesResult:
+      required:
+        - applied
+        - rows
+        - new
+        - unchanged
+        - errors
+      type: object
+      properties:
+        applied:
+          type: boolean
+        rows:
+          type: integer
+          format: int32
+        new:
+          type: integer
+          format: int32
+        unchanged:
+          type: integer
+          format: int32
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportRowErrorDto'
+    ImportRowErrorDto:
+      required:
+        - line
+        - code
+        - message
+      type: object
+      properties:
+        line:
+          type: integer
+          format: int32
+        code:
+          type: string
+        message:
+          type: string
     InviteOwnerRequest:
       required:
         - email
@@ -5341,6 +6046,38 @@ components:
       properties:
         reason:
           type: string
+    LocationSampleDto:
+      required:
+        - id
+        - lost_mode_id
+        - latitude
+        - longitude
+        - accuracy_m
+        - captured_at
+        - received_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        lost_mode_id:
+          type: string
+          format: uuid
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+        accuracy_m:
+          type: integer
+          format: int32
+        captured_at:
+          type: string
+          format: date-time
+        received_at:
+          type: string
+          format: date-time
     LockKillSwitchDto:
       required:
         - seq
@@ -5402,6 +6139,62 @@ components:
           type: string
         tenant_display_name:
           type: string
+    LostModeDto:
+      required:
+        - id
+        - category
+        - reason
+        - state
+        - command_state
+        - requested_by
+        - created_at
+        - applied_at
+        - ended_at
+        - ended_by
+        - location_status
+        - location_status_at
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        category:
+          type: string
+        reason:
+          type: string
+        state:
+          type: string
+        command_state:
+          type: string
+        requested_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        applied_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        ended_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        ended_by:
+          type:
+            - 'null'
+            - string
+        location_status:
+          type:
+            - 'null'
+            - string
+        location_status_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
     MeDto:
       required:
         - id
@@ -6242,6 +7035,21 @@ components:
           type: string
         reason:
           type: string
+    SetWipePermitRequest:
+      required:
+        - allowed
+        - confirm_asset_id
+        - reason
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        confirm_asset_id:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
     SetupRequest:
       required:
         - setup_token
@@ -6295,6 +7103,66 @@ components:
             - 'null'
             - string
           format: date-time
+    SoftwareDeviceDto:
+      required:
+        - device_id
+        - asset_id
+        - version
+        - reported_at
+      type: object
+      properties:
+        device_id:
+          type: string
+          format: uuid
+        asset_id:
+          type:
+            - 'null'
+            - string
+        version:
+          type:
+            - 'null'
+            - string
+        reported_at:
+          type: string
+          format: date-time
+    SoftwareItemDto:
+      required:
+        - name
+        - version
+        - publisher
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type:
+            - 'null'
+            - string
+        publisher:
+          type:
+            - 'null'
+            - string
+    SoftwareSummaryDto:
+      required:
+        - name
+        - version
+        - publisher
+        - devices
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type:
+            - 'null'
+            - string
+        publisher:
+          type:
+            - 'null'
+            - string
+        devices:
+          type: integer
+          format: int32
     SupportGrantDto:
       required:
         - id
@@ -6432,6 +7300,12 @@ components:
         customer_type:
           type: string
           default: vendor
+        location_enabled:
+          type: boolean
+          default: false
+        software_inventory_enabled:
+          type: boolean
+          default: false
     UnlockCodeDto:
       required:
         - id
@@ -6579,6 +7453,14 @@ components:
             - 'null'
             - integer
           format: int32
+        location_enabled:
+          type:
+            - 'null'
+            - boolean
+        software_inventory_enabled:
+          type:
+            - 'null'
+            - boolean
     UserDto:
       required:
         - id
@@ -6675,6 +7557,16 @@ components:
           type: boolean
         note:
           type: string
+    VerifyWipeRequest:
+      required:
+        - method
+        - evidence_ref
+      type: object
+      properties:
+        method:
+          type: string
+        evidence_ref:
+          type: string
     WipeCertificateDto:
       required:
         - certificate
@@ -6682,6 +7574,104 @@ components:
       properties:
         certificate:
           $ref: '#/components/schemas/JsonObject'
+    WipeDto:
+      required:
+        - id
+        - purpose
+        - state
+        - command_state
+        - reason
+        - legal_reference
+        - safeguard_override
+        - requested_by
+        - created_at
+        - started_at
+        - still_reporting
+        - verified_at
+        - verified_by
+        - verification_method
+        - evidence_ref
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+        state:
+          type: string
+        command_state:
+          type: string
+        reason:
+          type: string
+        legal_reference:
+          type: string
+        safeguard_override:
+          type:
+            - 'null'
+            - string
+        requested_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        still_reporting:
+          type: boolean
+        verified_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        verified_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        verification_method:
+          type:
+            - 'null'
+            - string
+        evidence_ref:
+          type:
+            - 'null'
+            - string
+    WipePermitDto:
+      required:
+        - allowed
+        - by_operator
+        - can_change
+        - allowed_by
+        - allowed_at
+        - expires_at
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        by_operator:
+          type: boolean
+        can_change:
+          type: boolean
+        allowed_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        allowed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
 tags:
   - name: Identity
   - name: Platform
@@ -6689,6 +7679,7 @@ tags:
   - name: Agent
   - name: Fleet
   - name: Enrollment
+  - name: Software
   - name: Commands
   - name: Customers
   - name: Security
@@ -6697,6 +7688,8 @@ tags:
   - name: Audit
   - name: Policies
   - name: Vendor Lock
+  - name: Lost mode
+  - name: Remote wipe
   - name: Notices
   - name: ERP (CRM-facing)
   - name: ERP sync

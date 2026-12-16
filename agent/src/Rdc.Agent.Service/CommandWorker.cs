@@ -7,7 +7,7 @@ namespace Rdc.Agent.Service;
 /// Long-polls the backend for signed commands (ADR-0002) and runs them through <see cref="CommandProcessor"/>:
 /// validate → journal → signed receipt → execute once → signed result. Only the MVP catalogue is executable.
 /// </summary>
-internal sealed partial class CommandWorker(AgentSettings settings, SessionBridge session, LockHost lockHost, TimeProvider clock, ILogger<CommandWorker> log)
+internal sealed partial class CommandWorker(AgentSettings settings, SessionBridge session, LockHost lockHost, LostModeHost lostMode, TimeProvider clock, ILogger<CommandWorker> log)
     : BackgroundService
 {
     private const int PollWaitSeconds = 25; // below the 40 s HttpClient timeout
@@ -80,6 +80,15 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                 return lockHost.VendorUnlock(c);
             case "set_checkin_deadline":
                 return lockHost.SetCheckinDeadline(c);
+            case "lost_mode_on":
+                return await lostMode.OnAsync(c, ct);
+            case "lost_mode_off":
+                return await lostMode.OffAsync(ct);
+            case "locate_now":
+                return await lostMode.LocateAsync(api, ct);
+            case var t when WipeRunner.IsType(t):
+                return await WipeRunner.RunAsync(c.Payload, settings.MachineScope && WindowsReset.IsLocalSystem(), Collectors.Identity().Serial,
+                    (text, support, vendor, token) => session.ShowNoticeAsync(c.CommandId, text, support, vendor, token), WindowsReset.EraseThisLaptop, clock, ct);
             case "rotate_certificate":
                 // ponytail: may race the heartbeat worker's own renewal; the backend supersedes the older certificate either way.
                 LogRotated(log, await AgentWorker.RenewAsync(settings, api, state, ct));

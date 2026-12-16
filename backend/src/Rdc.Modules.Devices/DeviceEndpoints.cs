@@ -27,6 +27,7 @@ internal static class DeviceEndpoints
         LifecycleEndpoints.Map(app);
         UpdateEndpoints.Map(app);
         EscrowEndpoints.Map(app);
+        FleetEndpoints.Map(app);
         var g = app.MapGroup("/v1/devices").WithTags("Devices");
         g.MapPost("", Register).Produces<DeviceListItemDto>(201).ProducesProblem(400).ProducesProblem(409)
             .RequirePermission(Permission.DeviceRegister).WithSummary("Register an asset before provisioning.");
@@ -52,7 +53,7 @@ internal static class DeviceEndpoints
         Snake.ToSnake(d.LifecycleState.ToString()), Snake.ToSnake(d.Presence.ToString()), Snake.ToSnake(d.Health.ToString()),
         d.LastSeenAt, d.BusinessCritical, d.CurrentEnrollmentId != null, d.CreatedAt);
 
-    private static bool Blank(string? s, int max) => string.IsNullOrWhiteSpace(s) || s.Trim().Length > max;
+    internal static bool Blank(string? s, int max) => string.IsNullOrWhiteSpace(s) || s.Trim().Length > max;
 
     private static async Task<IResult> Register(RegisterDeviceRequest req, RdcDbContext db, IAuditLog audit, CancellationToken ct)
     {

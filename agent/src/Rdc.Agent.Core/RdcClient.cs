@@ -17,6 +17,10 @@ public sealed class RdcClient(HttpClient http)
 
     public Task<JsonElement> InventoryAsync(InventoryPayload inv, CancellationToken ct) => PostAsync<JsonElement>("v1/agents/inventory", inv, ct);
 
+    public Task SoftwareAsync(SoftwarePayload software, CancellationToken ct) => PostAsync<JsonElement>("v1/agents/software", software, ct);
+
+    public Task LocationAsync(JsonObject report, CancellationToken ct) => PostAsync<JsonElement>("v1/agents/location", report, ct);
+
     /// <summary>Long-poll (ADR-0002). The server holds the request up to <paramref name="waitSeconds"/>; keep it below the HttpClient timeout.</summary>
     public async Task<IReadOnlyList<JsonObject>> PollCommandsAsync(int waitSeconds, CancellationToken ct)
     {

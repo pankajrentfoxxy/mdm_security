@@ -11,7 +11,11 @@ public sealed class TelemetryModule : IModule
     public void Register(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config) =>
         TelemetryRegistration.Register(services);
 
-    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) => TelemetryEndpoints.Map(app);
+    public void MapEndpoints(Microsoft.AspNetCore.Routing.IEndpointRouteBuilder app) 
+    {
+        TelemetryEndpoints.Map(app);
+        SoftwareEndpoints.Map(app);
+    }
 }
 
 internal enum PowerSource { Ac, Battery, Unknown }

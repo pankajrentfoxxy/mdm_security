@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Group, Modal, NumberInput, Select, SimpleGrid, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
+import { Compliance } from './Tracking';
 import { PageHeader } from './ui';
 import { CustomerFlags, NoticeTemplates } from './Notices';
 import { Stat, label } from './Commands';
 import { formatIst } from './time';
 
 /** Fleet Overview v1: headline numbers only; each tile is a count the operator can act on. */
-export function FleetOverview() {
+export function FleetOverview({ canReadDevices }: { canReadDevices: boolean }) {
   const f = useQuery({ queryKey: ['fleet'], queryFn: async () => (await api.GET('/v1/fleet/summary')).data!, refetchInterval: 30_000 });
   if (f.error) return <ErrorBox error={f.error} />;
   const d = f.data;
@@ -33,6 +34,7 @@ export function FleetOverview() {
         <Stat name="Commands, last 24 h" value={String(d.commands24h)} hint={`${d.failed_commands24h} failed (${pct(d.failed_rate_percent)})`} />
         <Stat name="Command delivery (typical / slowest 5%)" value={`${secs(d.receipt_p50_seconds)} / ${secs(d.receipt_p95_seconds)}`} />
       </SimpleGrid>
+      {canReadDevices && <Compliance />}
     </Stack>
   );
 }

@@ -21,7 +21,7 @@ All errors are RFC 9457 Problem Details with a stable `code` and the request's `
 | 409 | `idempotency_in_progress` | Same key still being processed |
 | 422 | `idempotency_key_reuse` | Same key, different request |
 | 500 | `internal_error` | Unexpected error; quote the correlation ID to support |
-| 501 | `not_supported` | Endpoint class not enabled yet (agent/ERP before Phases 1/3; future wipe types) |
+| 501 | `not_supported` | Endpoint class not enabled yet (agent/ERP before Phases 1/3) |
 
 Command execution failure codes (`user_not_logged_on`, `session_already_locked`, `notice_ui_unavailable`, `policy_denied_on_device`, `internal_error`) are documented in `failure-codes.md` in Phase 2.
 
@@ -42,7 +42,10 @@ Command execution failure codes (`user_not_logged_on`, `session_already_locked`,
 | 409 | `policy_not_draft` / `policy_not_published` | Policy state conflict |
 | 409 | `device_not_ready` / `contract_not_active` / `customer_exists` / `contract_exists` / `manual_entry_disabled` | Dispatch and interim CRM entry |
 | 422 | `policy_denied` | The command failed the policy check. It is recorded as REJECTED; `detail` names the reason (see failure-codes.md) |
-| 501 | `not_supported` | Wipe (never in the MVP) |
+| 400 | `asset_id_mismatch` | Wipe request or approval without the correct typed asset ID (ADR-0026) |
+| 400 | `evidence_required` / `invalid_method` | Wipe verification without usable evidence |
+| 409 | `wipe_permits_disabled` | This server does not let the console allow a wipe (`Wipe:ConsolePermits`) |
+| 409 | `not_verifiable` / `device_still_reporting` | The wipe did not start, or the laptop kept reporting and was not erased |
 
 ## Added in Phase 3
 

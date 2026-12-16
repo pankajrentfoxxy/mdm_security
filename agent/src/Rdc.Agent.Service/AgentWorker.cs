@@ -18,6 +18,7 @@ internal sealed partial class AgentWorker(AgentSettings settings, LockHost lockH
         var failures = 0;
         DateTimeOffset nextInventory = DateTimeOffset.MinValue;
         DateTimeOffset nextUpdateCheck = DateTimeOffset.MinValue;
+        DateTimeOffset nextSoftware = DateTimeOffset.MinValue;
         var tamperCollected = false;
         if (settings.MachineScope) Tamper.RegisterWatchdog();
         HttpClient? mtls = null;
@@ -92,6 +93,11 @@ internal sealed partial class AgentWorker(AgentSettings settings, LockHost lockH
                     if (settings.MachineScope) await BitLockerEscrow.SendAsync(api, ct);
                     if (state.UnlockKeyProtected is null) LogRenewed(log, await RenewAsync(settings, api, state, ct)); // pre-M3 enrollment: fetch K_dev
                     nextInventory = clock.GetUtcNow() + InventoryEvery;
+                }
+                if (resp.SoftwareInventory && clock.GetUtcNow() >= nextSoftware)
+                {
+                    nextSoftware = clock.GetUtcNow() + InventoryEvery;
+                    await api.SoftwareAsync(Collectors.Software(), ct);
                 }
                 if (settings.MachineScope && clock.GetUtcNow() >= nextUpdateCheck)
                 {

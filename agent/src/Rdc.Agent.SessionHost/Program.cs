@@ -64,6 +64,10 @@ internal static partial class Program
                                 : await WarnThenLockAsync(ui, req["warning_seconds"]?.GetValue<int>() ?? 60, req["message"]?.GetValue<string>());
                             await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = code });
                             break;
+                        case "lost_banner":
+                            await SetBannerAsync(ui, req["text"]?.GetValue<string>());
+                            await SendAsync(new JsonObject { ["command_id"] = id, ["result_code"] = "ok" });
+                            break;
                         case "notice":
                             await ShowNoticeAsync(ui, req["text"]?.GetValue<string>() ?? "", req["support_contact"]?.GetValue<string>() ?? "", req["vendor_name"]?.GetValue<string>(),
                                 onClosed: () => _ = SendAsync(new JsonObject { ["op"] = "dismissed", ["command_id"] = id }));
@@ -73,8 +77,38 @@ internal static partial class Program
                 }
             }
             catch (Exception e) when (e is IOException or TimeoutException or JsonException or UnauthorizedAccessException) { }
+            // No service, no location: the banner must not claim otherwise. The service puts it back before it reads the next position.
+            await SetBannerAsync(ui, null);
             await Task.Delay(TimeSpan.FromSeconds(10));
         }
+    }
+
+    private static LostBanner? _banner; // UI thread only
+
+    /// <summary>Completes once the banner is visible with this text (or gone, for null).</summary>
+    private static Task SetBannerAsync(SynchronizationContext ui, string? text)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ui.Post(_ =>
+        {
+            try
+            {
+                if (text is null)
+                {
+                    _banner?.Dispose();
+                    _banner = null;
+                }
+                else if (_banner is null)
+                {
+                    _banner = new LostBanner(text);
+                    _banner.Show();
+                }
+                else _banner.Set(text);
+                done.TrySetResult();
+            }
+            catch (Exception e) { done.TrySetException(new IOException("banner", e)); } // the service gets no answer and reads no position
+        }, null);
+        return done.Task;
     }
 
     private static Task<string> WarnThenLockAsync(SynchronizationContext ui, int seconds, string? message)

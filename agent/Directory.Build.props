@@ -3,6 +3,6 @@
   <PropertyGroup>
     <Company>RentFoxxy</Company>
     <Product>Devisafe Everywhere Agent</Product>
-    <Version>0.0.1</Version>
+    <Version>0.1.0</Version>
   </PropertyGroup>
 </Project>

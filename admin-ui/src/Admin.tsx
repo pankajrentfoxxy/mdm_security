@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Group, Menu, Modal, MultiSelect, Paper, Select, Stack, Table, Text, Textarea, Title } from '@mantine/core';
-import { api, ApiError, type Schemas } from './api/client';
-import { accessToken } from './auth';
+import { api, download, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
 import { StepUpHint } from './Commands';
 import { formatIst } from './time';
@@ -19,22 +18,10 @@ export function AuditExport({ action, targetId }: { action: string; targetId: st
   const [reason, setReason] = useState('');
   const run = useMutation({
     mutationFn: async () => {
-      // A file download, not JSON: plain fetch with the same bearer token as the typed client.
       const q = new URLSearchParams({ format, reason });
       if (action) q.set('action', action);
       if (targetId) q.set('target_id', targetId);
-      const token = await accessToken();
-      const res = await fetch(`/v1/audit-events/export?${q}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-      if (!res.ok) {
-        const b = await res.json().catch(() => ({}) as Record<string, unknown>);
-        throw new ApiError(res.status, String(b.code ?? 'error'), (b.correlation_id as string) ?? null, b.detail as string | undefined);
-      }
-      const url = URL.createObjectURL(await res.blob());
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `rdc-audit-${new Date().toISOString().slice(0, 19).replaceAll(':', '')}.${format}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await download(`/v1/audit-events/export?${q}`, `rdc-audit-${new Date().toISOString().slice(0, 19).replaceAll(':', '')}.${format}`);
     },
     onSuccess: () => { setOpen(false); setReason(''); },
   });

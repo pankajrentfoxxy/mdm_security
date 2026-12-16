@@ -10,6 +10,7 @@ import { formatIst } from './time';
 import { approvalView } from './approval';
 import { IconAlertTriangle, IconClockHour4, IconGauge, IconTerminal2 } from '@tabler/icons-react';
 import { EmptyState, PageHeader, StatCard } from './ui';
+import { WipeStatus, WipeSummary } from './Wipe';
 
 type Command = Schemas['CommandDto'];
 
@@ -21,6 +22,8 @@ export const COMMAND_LABEL: Record<string, string> = {
   refresh_inventory: 'Refresh hardware details', refresh_policy: 'Refresh settings', collect_health: 'Collect health report',
   rotate_certificate: 'Renew device certificate', session_lock: 'Lock the screen', show_notice: 'Show a message on screen',
   vendor_lock: 'Vendor Lock', vendor_unlock: 'Unlock (online)', set_checkin_deadline: 'Set offline deadline',
+  lost_mode_on: 'Turn on Lost mode', lost_mode_off: 'Turn off Lost mode', locate_now: 'Locate now',
+  wipe_return_sanitisation: 'Wipe (returned laptop)', wipe_stolen: 'Wipe (stolen laptop)', wipe_customer_requested: 'Wipe (customer asked)',
 };
 export const commandLabel = (t: string) => COMMAND_LABEL[t] ?? label(t);
 
@@ -39,7 +42,9 @@ const STATE: Record<string, { color: string; text: string }> = {
   cancelled: { color: 'gray', text: 'Cancelled' },
 };
 
-export function StateBadge({ state }: { state: string }) {
+export function StateBadge({ state, type }: { state: string; type?: string }) {
+  // Windows only says it accepted the order. Never shown as done here: a person verifies it on the device page.
+  if (state === 'executed' && type?.startsWith('wipe_')) return <Badge color="orange" variant="light">Wipe started — not proof</Badge>;
   const s = STATE[state] ?? { color: 'gray', text: state };
   return <Badge color={s.color} variant={state === 'executed' ? 'filled' : 'light'}>{s.text}</Badge>;
 }
@@ -217,7 +222,7 @@ export function CommandCenter({ onOpen }: { onOpen: (id: string) => void }) {
                     <Table.Tr key={c.id} onClick={() => onOpen(c.id)} className="ds-row-link" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(c.id); }}>
                       <Table.Td><Text size="sm" fw={600}>{commandLabel(c.type)}</Text><Text size="xs" c="dimmed" lineClamp={1}>{c.reason}</Text></Table.Td>
                       <Table.Td><Text size="sm">{c.device_asset_id ?? c.device_id.slice(0, 8)}</Text></Table.Td>
-                      <Table.Td><StateBadge state={c.state} /></Table.Td>
+                      <Table.Td><StateBadge state={c.state} type={c.type} /></Table.Td>
                       <Table.Td style={{ whiteSpace: 'nowrap' }}><Text size="sm">{formatIst(c.created_at)}</Text></Table.Td>
                     </Table.Tr>
                   ))}
@@ -249,10 +254,11 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
     refetchInterval: (q) => (['executed', 'failed', 'expired', 'rejected', 'cancelled'].includes(q.state.data?.command.state ?? '') ? false : 5_000),
   });
   const [comment, setComment] = useState('');
+  const [assetId, setAssetId] = useState('');
   const refresh = () => void qc.invalidateQueries({ queryKey: ['command', id] });
   const decide = useMutation({
     mutationFn: async (decision: 'approved' | 'rejected') =>
-      (await api.POST('/v1/commands/{id}/approvals', { params: { path: { id } }, body: { decision, comment: comment || null } })).data!,
+      (await api.POST('/v1/commands/{id}/approvals', { params: { path: { id } }, body: { decision, comment: comment || null, confirm_asset_id: assetId.trim() || null } })).data!,
     onSuccess: refresh,
   });
   const cancel = useMutation({
@@ -272,7 +278,7 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
       <Anchor component="button" onClick={onBack} size="sm">← Command Center</Anchor>
       <Group justify="space-between">
         <Title order={2} fz={26}>{commandLabel(c.type)} · {d.device_asset_id}</Title>
-        <StateBadge state={c.state} />
+        <StateBadge state={c.state} type={c.type} />
       </Group>
       <Text size="sm">Correlation ID <Code>{c.correlation_id}</Code> · command <Code>{c.id}</Code></Text>
       {c.state === 'queued' && d.device_presence !== 'online' && (
@@ -284,7 +290,7 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
       <Paper p="lg">
         <SimpleGrid cols={{ base: 1, md: 2 }}>
           <Text size="sm">Reason: {c.reason}</Text>
-          <Text size="sm">Sensitivity: {c.sensitivity}{c.approvals_required > 0 && ` · needs ${c.approvals_required} independent approval`}</Text>
+          <Text size="sm">Sensitivity: {c.sensitivity}{c.approvals_required > 0 && ` · needs ${c.approvals_required} independent approval${c.approvals_required > 1 ? 's' : ''}`}</Text>
           <Text size="sm">Expires {formatIst(c.expires_at)}</Text>
           <Text size="sm">Signed with key <Code>{c.key_id ?? '— (not yet signed)'}</Code>, policy version {c.policy_version ?? '—'}</Text>
           <Text size="sm">Receipt (delivered) {formatIst(c.delivered_at)}</Text>
@@ -292,11 +298,20 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
         </SimpleGrid>
       </Paper>
 
+      {d.wipe && (
+        <Paper p="lg">
+          <Group justify="space-between" mb="xs"><Title order={5}>Wipe</Title><WipeStatus wipe={d.wipe} /></Group>
+          <WipeSummary wipe={d.wipe} />
+        </Paper>
+      )}
+
       {view !== 'none' && (
         <Paper p="lg">
           <Title order={5} mb="xs">Approval</Title>
           {view === 'own_request' ? (
             <Alert color="gray">You requested this command. Another Security Approver must decide; you cannot approve your own request.</Alert>
+          ) : d.approvals.some((a) => a.approver_id === me.id) ? (
+            <Alert color="gray">You approved this. It waits for a second Security Approver.</Alert>
           ) : (
             <Stack>
               <Text size="sm">Check the device, customer and reason. Approving signs the command and sends it to the device. A fresh MFA sign-in is required.</Text>
@@ -306,10 +321,19 @@ export function CommandDetail({ id, me, perms, onBack }: { id: string; me: Schem
                   the evidence. The server re-checks the Protect plan, disclosure and 72-hour notice period before sending.
                 </Alert>
               )}
+              {d.wipe && (
+                <>
+                  <Alert color="red" title="This destroys all data on the laptop">
+                    It cannot be undone, and it cannot be stopped once the laptop has received it. {d.approvals.length === 0 ? 'After you, a second Security Approver must also agree.'
+                      : 'Another Security Approver has agreed: your approval sends it.'}
+                  </Alert>
+                  <TextInput label={`Type the asset ID, ${d.device_asset_id}, to approve`} value={assetId} onChange={(e) => setAssetId(e.currentTarget.value)} autoComplete="off" />
+                </>
+              )}
               <Textarea label="Comment (required to reject)" value={comment} onChange={(e) => setComment(e.currentTarget.value)} autosize />
               {decide.error && <StepUpHint error={decide.error} />}
               <Group>
-                <Button color="orange" onClick={() => decide.mutate('approved')} loading={decide.isPending}>Approve</Button>
+                <Button color="orange" onClick={() => decide.mutate('approved')} disabled={!!d.wipe && assetId.trim() !== d.device_asset_id} loading={decide.isPending}>Approve</Button>
                 <Button variant="default" onClick={() => decide.mutate('rejected')} disabled={comment.trim().length < 10}>Reject</Button>
               </Group>
             </Stack>

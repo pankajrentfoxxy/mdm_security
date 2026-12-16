@@ -16,7 +16,7 @@
          (docs/runbooks/vm-vendor-lock-test.md) has passed on every pilot model. Without it, Vendor Lock falls back to re-locking the session. -->
     <Property Id="LOCKPROVIDER" Secure="yes" />
     <Property Id="ARPCONTACT" Value="Your vendor (see the device disclosure)" />
-    <Property Id="ARPCOMMENTS" Value="Devisafe Everywhere manages this laptop for its owner (your vendor): health heartbeats, hardware inventory, approved commands, the BitLocker recovery key and, where your contract allows it, Vendor Lock. Collects no files, keystrokes, screenshots, browsing data or location." />
+    <Property Id="ARPCOMMENTS" Value="Devisafe Everywhere manages this laptop for its owner (your vendor): health heartbeats, hardware inventory, approved commands, the BitLocker recovery key and, where your contract allows it, Vendor Lock. Location is shared only if the laptop is reported lost or stolen, with a banner on the screen. The owner can erase this laptop remotely after it is returned, if it is stolen, or if you ask for it. A list of installed programs is sent only if the owner has turned that on. Collects no files, keystrokes, screenshots or browsing data." />
 
     <Launch Condition="Installed OR AGENT_ENDPOINT" Message="AGENT_ENDPOINT is required (https://…)." />
 

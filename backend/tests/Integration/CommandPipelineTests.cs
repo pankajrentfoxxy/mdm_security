@@ -109,8 +109,7 @@ public sealed class CommandPipelineTests(RdcFixture fixture) : PipelineTestBase(
         Assert.Equal(HttpStatusCode.Forbidden, (await RequestAsync(itSupport, dev.Id, "session_lock")).StatusCode); // sensitive needs Security Admin
         Assert.Equal(HttpStatusCode.Forbidden, (await RequestAsync(ops, dev.Id, "refresh_inventory")).StatusCode); // Operations requests nothing
         var wipe = await RequestAsync(admin, dev.Id, "wipe_device");
-        Assert.Equal(HttpStatusCode.NotImplemented, wipe.StatusCode);
-        Assert.Equal("not_supported", await Code(wipe));
+        Assert.Equal("unknown_command_type", await Code(wipe)); // a wipe always names its purpose
         Assert.Equal("invalid_payload", await Code(await RequestAsync(admin, dev.Id, "show_notice"))); // needs an approved template id
         Assert.Equal("unknown_command_type", await Code(await RequestAsync(admin, dev.Id, "format_c")));
         var shortReason = await admin.PostAsJsonAsync($"/v1/devices/{dev.Id}/commands", new CreateCommandRequest("refresh_inventory", null, "because", null), Json);

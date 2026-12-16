@@ -88,7 +88,14 @@ public sealed record EnrollResponse(Guid DeviceId, Guid EnrollmentId, string Cer
     IReadOnlyList<SigningKey> CommandSigningKeys, HeartbeatConfig Heartbeat, IReadOnlyList<SigningKey>? UpdateSigningKeys = null, string? UnlockKey = null);
 
 public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion, bool WatchdogRestore = true,
-    System.Text.Json.Nodes.JsonObject? LockControl = null);
+    System.Text.Json.Nodes.JsonObject? LockControl = null, bool SoftwareInventory = false);
+
+/// <summary>Machine-wide installed programs (ADR-0025). Sent only when the backend asks for it in the heartbeat response.</summary>
+public sealed record SoftwareItem(string Name, string? Version, string? Publisher);
+public sealed record SoftwarePayload(IReadOnlyList<SoftwareItem> Items)
+{
+    public int SchemaVersion => 1;
+}
 
 /// <summary>Never logged; sent only over mTLS (ADR-0022).</summary>
 public sealed record BitLockerEscrowRequest(string Volume, string ProtectorId, string RecoveryPassword);

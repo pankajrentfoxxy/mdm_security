@@ -390,6 +390,154 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register many devices from CSV (asset_id, serial_number, manufacturer, model, business_critical). All or nothing; dry_run only checks. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportDevicesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportDevicesResult"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fleet/compliance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Security baseline across enrolled devices. Read-only: it reports what devices said, and changes nothing on them. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ComplianceDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fleet/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every device with its tracking and security state, as CSV. Recorded in the audit log. */
+        get: {
+            parameters: {
+                query?: {
+                    reason?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Payload Too Large */
+                413: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/fleet/summary": {
         parameters: {
             query?: never;
@@ -792,6 +940,185 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agents/software": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Machine-wide installed software; replaces the previous list. 409 when the organisation has it switched off. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JsonObject"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/software": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DeviceSoftwareDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/software": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Installed software across all devices with the number of devices, most common first (at most 500). q searches name and publisher. */
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SoftwareSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/software/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Devices that have a program (exact name, optionally one version). At most 500. */
+        get: {
+            parameters: {
+                query?: {
+                    name?: string;
+                    version?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SoftwareDeviceDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/devices/{id}/commands": {
         parameters: {
             query?: never;
@@ -920,6 +1247,62 @@ export interface paths {
                 };
                 /** @description Unprocessable Entity */
                 422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agents/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One location attempt in Lost mode. 409 lost_mode_not_active: the agent must end Lost mode and stop collecting. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JsonObject"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -4450,6 +4833,326 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/{id}/lost-modes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lost mode history of a device, newest first. Holds no positions. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LostModeDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Positions reported in Lost mode, newest first (at most 500; kept 90 days). Every call is recorded in the audit log. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LocationSampleDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/wipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remote wipes of a device, newest first. started is not proof: only verified is. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipeDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/wipes/{wipeId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record independent evidence that the laptop was erased. Not by the requester. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    wipeId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VerifyWipeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipeDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{id}/wipe-permit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this laptop may be wiped at all. Every wipe still needs its request and two approvers. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipePermitDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        /** Allow wipe for one laptop for 7 days, or stop allowing it. Stopping also stops a wipe that the laptop has not picked up yet. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetWipePermitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipePermitDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notice-templates": {
         parameters: {
             query?: never;
@@ -5418,6 +6121,197 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/alert-channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where alerts are sent outside the console, with the state of recent deliveries. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlertChannelDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add an email address or an https webhook. Webhook calls are signed like ERP calls (docs/erp/events.md); the secret is shown once. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAlertChannelRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlertChannelCreatedDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alert-channels/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AlertChannelActionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AlertChannelDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/alert-channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a test message; the result appears in the channel list within about 15 seconds. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/recovery-cases": {
         parameters: {
             query?: never;
@@ -6144,6 +7038,31 @@ export interface components {
         AlertActionRequest: {
             note: null | string;
         };
+        AlertChannelActionRequest: {
+            reason: string;
+        };
+        AlertChannelCreatedDto: {
+            channel: components["schemas"]["AlertChannelDto"];
+            signing_secret: null | string;
+        };
+        AlertChannelDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            name: string;
+            target: string;
+            min_severity: string;
+            enabled: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            pending: number;
+            /** Format: date-time */
+            last_delivered_at: null | string;
+            last_error: null | string;
+            /** Format: date-time */
+            last_error_at: null | string;
+        };
         ApprovalDto: {
             /** Format: uuid */
             approver_id: string;
@@ -6157,6 +7076,7 @@ export interface components {
         ApprovalRequest: {
             decision: string;
             comment: null | string;
+            confirm_asset_id?: null | string;
         };
         AssignDeviceRequest: {
             /** Format: uuid */
@@ -6267,6 +7187,7 @@ export interface components {
             receipt: null | components["schemas"]["JsonObject"];
             result: null | components["schemas"]["JsonObject"];
             notice: null | components["schemas"]["NoticeDto"];
+            wipe?: null | components["schemas"]["WipeDto"];
         };
         CommandDto: {
             /** Format: uuid */
@@ -6309,6 +7230,28 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
+        ComplianceCheckDto: {
+            check: string;
+            /** Format: int32 */
+            passing: number;
+            /** Format: int32 */
+            failing: number;
+            /** Format: int32 */
+            unknown: number;
+        };
+        ComplianceDto: {
+            /** Format: int32 */
+            devices: number;
+            /** Format: int32 */
+            compliant: number;
+            /** Format: int32 */
+            needs_attention: number;
+            /** Format: int32 */
+            unknown: number;
+            checks: components["schemas"]["ComplianceCheckDto"][];
+            /** Format: date-time */
+            as_of: string;
+        };
         ComponentBaselineDto: {
             source: string;
             /** Format: date-time */
@@ -6341,6 +7284,13 @@ export interface components {
             /** Format: date-time */
             overdue_case_at?: null | string;
             customer_name?: null | string;
+        };
+        CreateAlertChannelRequest: {
+            kind: string;
+            name: string;
+            target: string;
+            min_severity: string;
+            reason: string;
         };
         CreateCommandRequest: {
             type: string;
@@ -6523,6 +7473,11 @@ export interface components {
             enrolled: boolean;
             /** Format: date-time */
             created_at: string;
+        };
+        DeviceSoftwareDto: {
+            /** Format: date-time */
+            reported_at: null | string;
+            items: components["schemas"]["SoftwareItemDto"][];
         };
         DeviceUpdateSettingsDto: {
             ring: string;
@@ -6723,6 +7678,8 @@ export interface components {
             /** @default true */
             watchdog_restore: boolean;
             lock_control?: null | components["schemas"]["JsonObject"];
+            /** @default false */
+            software_inventory: boolean;
         };
         IdentityProviderDto: {
             /** Format: uuid */
@@ -6733,6 +7690,27 @@ export interface components {
             status: string;
             /** Format: date-time */
             created_at: string;
+        };
+        ImportDevicesRequest: {
+            csv: string;
+            dry_run: boolean;
+            reason: string;
+        };
+        ImportDevicesResult: {
+            applied: boolean;
+            /** Format: int32 */
+            rows: number;
+            /** Format: int32 */
+            new: number;
+            /** Format: int32 */
+            unchanged: number;
+            errors: components["schemas"]["ImportRowErrorDto"][];
+        };
+        ImportRowErrorDto: {
+            /** Format: int32 */
+            line: number;
+            code: string;
+            message: string;
         };
         InviteOwnerRequest: {
             email: string;
@@ -6771,6 +7749,22 @@ export interface components {
         LifecycleActionRequest: {
             reason: string;
         };
+        LocationSampleDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            lost_mode_id: string;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            /** Format: int32 */
+            accuracy_m: number;
+            /** Format: date-time */
+            captured_at: string;
+            /** Format: date-time */
+            received_at: string;
+        };
         LockKillSwitchDto: {
             /** Format: int32 */
             seq: number;
@@ -6793,6 +7787,26 @@ export interface components {
             expires_at: string;
             tenant_slug: string;
             tenant_display_name: string;
+        };
+        LostModeDto: {
+            /** Format: uuid */
+            id: string;
+            category: string;
+            reason: string;
+            state: string;
+            command_state: string;
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            applied_at: null | string;
+            /** Format: date-time */
+            ended_at: null | string;
+            ended_by: null | string;
+            location_status: null | string;
+            /** Format: date-time */
+            location_status_at: null | string;
         };
         MeDto: {
             /** Format: uuid */
@@ -7095,6 +8109,11 @@ export interface components {
             status: string;
             reason: string;
         };
+        SetWipePermitRequest: {
+            allowed: boolean;
+            confirm_asset_id: null | string;
+            reason: string;
+        };
         SetupRequest: {
             setup_token: string;
             password: string;
@@ -7115,6 +8134,26 @@ export interface components {
             not_before: string;
             /** Format: date-time */
             not_after: null | string;
+        };
+        SoftwareDeviceDto: {
+            /** Format: uuid */
+            device_id: string;
+            asset_id: null | string;
+            version: null | string;
+            /** Format: date-time */
+            reported_at: string;
+        };
+        SoftwareItemDto: {
+            name: string;
+            version: null | string;
+            publisher: null | string;
+        };
+        SoftwareSummaryDto: {
+            name: string;
+            version: null | string;
+            publisher: null | string;
+            /** Format: int32 */
+            devices: number;
         };
         SupportGrantDto: {
             /** Format: uuid */
@@ -7169,6 +8208,10 @@ export interface components {
             offline_alert_days: number;
             /** @default vendor */
             customer_type: string;
+            /** @default false */
+            location_enabled: boolean;
+            /** @default false */
+            software_inventory_enabled: boolean;
         };
         UnlockCodeDto: {
             /** Format: uuid */
@@ -7223,6 +8266,8 @@ export interface components {
             reason: string;
             /** Format: int32 */
             offline_alert_days?: null | number;
+            location_enabled?: null | boolean;
+            software_inventory_enabled?: null | boolean;
         };
         UserDto: {
             /** Format: uuid */
@@ -7258,8 +8303,46 @@ export interface components {
             approve: boolean;
             note: string;
         };
+        VerifyWipeRequest: {
+            method: string;
+            evidence_ref: string;
+        };
         WipeCertificateDto: {
             certificate: components["schemas"]["JsonObject"];
+        };
+        WipeDto: {
+            /** Format: uuid */
+            id: string;
+            purpose: string;
+            state: string;
+            command_state: string;
+            reason: string;
+            legal_reference: string;
+            safeguard_override: null | string;
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at: null | string;
+            still_reporting: boolean;
+            /** Format: date-time */
+            verified_at: null | string;
+            /** Format: uuid */
+            verified_by: null | string;
+            verification_method: null | string;
+            evidence_ref: null | string;
+        };
+        WipePermitDto: {
+            allowed: boolean;
+            by_operator: boolean;
+            can_change: boolean;
+            /** Format: uuid */
+            allowed_by: null | string;
+            /** Format: date-time */
+            allowed_at: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
         };
     };
     responses: never;

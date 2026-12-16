@@ -28,10 +28,12 @@ internal static class CommandsRegistration
         s.AddSingleton<IBusSubscriber>(sp => sp.GetRequiredService<CommandSignals>());
         s.AddSingleton<ExpiryJob>();
         s.AddHostedService(sp => sp.GetRequiredService<ExpiryJob>());
+        s.AddSingleton<LocationRetentionJob>();
+        s.AddHostedService(sp => sp.GetRequiredService<LocationRetentionJob>());
     }
 }
 
-/// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused; wipe is never available (ADR-0006).</summary>
+/// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused.</summary>
 internal sealed record CommandSpec(string Type, Sensitivity Sensitivity, Permission RequestPermission, TimeSpan DefaultExpiry,
     TimeSpan MaxExpiry);
 
@@ -54,11 +56,17 @@ internal static class Catalogue
         // Unlocking and disclosed check-in deadlines restrict nothing on their own: no approval, but only lock requesters may send them.
         new CommandSpec("vendor_unlock", Sensitivity.Standard, Permission.VendorLockRequest, 7 * Day, 30 * Day),
         new CommandSpec("set_checkin_deadline", Sensitivity.Standard, Permission.VendorLockRequest, 30 * Day, 30 * Day),
+        // ADR-0025. Turning Lost mode on starts location reporting: a second person approves it. Turning it off never waits for anyone.
+        new CommandSpec("lost_mode_on", Sensitivity.Sensitive, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
+        new CommandSpec("lost_mode_off", Sensitivity.Standard, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
+        new CommandSpec("locate_now", Sensitivity.Standard, Permission.CommandRequestSensitive, Day, Day),
+        // ADR-0026. Irreversible: two Security Approvers other than the requester. One type per legal purpose.
+        new CommandSpec(Wipes.Return, Sensitivity.Destructive, Permission.CommandRequestSensitive, 7 * Day, 7 * Day),
+        new CommandSpec(Wipes.Stolen, Sensitivity.Destructive, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
+        new CommandSpec(Wipes.CustomerRequested, Sensitivity.Destructive, Permission.CommandRequestSensitive, 7 * Day, 7 * Day),
     }.ToDictionary(x => x.Type);
 
-    public static int ApprovalsRequired(Sensitivity s) => s == Sensitivity.Sensitive ? 1 : 0;
-
-    public static bool IsWipe(string type) => type.StartsWith("wipe", StringComparison.Ordinal);
+    public static int ApprovalsRequired(Sensitivity s) => s switch { Sensitivity.Standard => 0, Sensitivity.Sensitive => 1, _ => 2 };
 }
 
 /// <summary>
@@ -214,6 +222,7 @@ internal sealed class CommandQueue(RdcDbContext db, CommandMachine machine, IAud
         CommandState[] open = [CommandState.AwaitingApproval, CommandState.Approved, CommandState.Queued];
         var cmds = await db.Set<Command>().Where(c => c.DeviceId == deviceId && open.Contains(c.State)).ToListAsync(ct);
         foreach (var c in cmds) await machine.MoveAsync(c, CommandState.Cancelled, reason, ct);
+        if (await LostModes.OpenAsync(db, deviceId, null, ct) is { } lost) await LostModes.EndAsync(db, audit, lost.Mode, "no_longer_permitted", clock.GetUtcNow(), ct);
         return cmds.Count;
     }
 

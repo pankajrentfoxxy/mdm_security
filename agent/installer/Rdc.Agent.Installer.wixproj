@@ -5,7 +5,7 @@
     <Platform>x64</Platform>
     <InstallerPlatform>x64</InstallerPlatform>
     <AgentPublishDir Condition="'$(AgentPublishDir)' == ''">$(MSBuildThisFileDirectory)..\artifacts\publish\RdcAgent\</AgentPublishDir>
-    <ProductVersion Condition="'$(ProductVersion)' == ''">0.0.1</ProductVersion>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
     <DefineConstants>AgentPublishDir=$(AgentPublishDir);ProductVersion=$(ProductVersion)</DefineConstants>
     <SuppressValidation>true</SuppressValidation>
     <!-- M3: the Vendor Lock credential provider is packaged when CI has built it (agent/credprov/build.cmd) into the publish folder. -->

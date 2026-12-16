@@ -10,7 +10,33 @@ internal static class TenancyProtections
     public const string RentFoxxyTenantId = "0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01";
 
     /// <summary>Every tenant-owned table (the architecture test checks this list against the model). Add a new one to its phase's list.</summary>
-    public static string[] TenantTables => [.. M1Tables, .. M2Tables, .. M3Tables];
+    public static string[] TenantTables => [.. M1Tables, .. M2Tables, .. M3Tables, .. T1Tables, .. WipeTables, .. WipePermitTables];
+
+    /// <summary>Tracking (ADR-0025): Lost mode, software inventory, alert delivery.</summary>
+    public static readonly string[] T1Tables = ["lost_modes", "location_samples", "installed_software", "alert_channels", "alert_deliveries"];
+
+    /// <summary>Remote wipe (ADR-0026).</summary>
+    public static readonly string[] WipeTables = ["wipes"];
+
+    /// <summary>Allow wipe per laptop (ADR-0026). Its own list: the RemoteWipe migration runs before this table exists.</summary>
+    public static readonly string[] WipePermitTables = ["wipe_permits"];
+
+    /// <summary>Two people other than the requester, also when the application is wrong. A wipe can never be filed as a lesser command.</summary>
+    public const string WipeNeedsTwoApprovers = """
+        CREATE OR REPLACE FUNCTION rdc_wipe_needs_two_approvers() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.type LIKE 'wipe%' AND NEW.sensitivity <> 'destructive' THEN
+                RAISE EXCEPTION 'wipe % must be destructive', NEW.id USING ERRCODE = 'check_violation';
+            END IF;
+            IF NEW.sensitivity = 'destructive' AND NEW.state IN ('approved', 'queued', 'delivered', 'executed')
+               AND (SELECT count(DISTINCT approver_id) FROM approvals WHERE command_id = NEW.id AND decision = 'approved' AND approver_id <> NEW.requested_by) < 2 THEN
+                RAISE EXCEPTION 'command % needs two approvers', NEW.id USING ERRCODE = 'check_violation';
+            END IF;
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER trg_commands_wipe_two_approvers BEFORE INSERT OR UPDATE ON commands
+            FOR EACH ROW WHEN (NEW.sensitivity = 'destructive' OR NEW.type LIKE 'wipe%') EXECUTE FUNCTION rdc_wipe_needs_two_approvers();
+        """;
 
     /// <summary>M3 (ADR-0022): Vendor Lock and escrow.</summary>
     public static readonly string[] M3Tables = ["vendor_locks", "unlock_codes", "escrowed_secrets"];

@@ -40,5 +40,22 @@ const auth: Middleware = {
   },
 };
 
+/** A file download: plain fetch with the same token and support grant as the typed client. */
+export async function download(path: string, fileName: string) {
+  const token = await accessToken();
+  const grant = activeGrant();
+  const res = await fetch(path, { headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(grant && { 'X-Rdc-Support-Grant': grant }) } });
+  if (!res.ok) {
+    const b = await res.json().catch(() => ({}) as Record<string, unknown>);
+    throw new ApiError(res.status, String(b.code ?? 'error'), (b.correlation_id as string) ?? null, b.detail as string | undefined);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const api = createClient<paths>({ baseUrl: '' });
 api.use(auth);

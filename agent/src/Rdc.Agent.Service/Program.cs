@@ -13,6 +13,7 @@ if (args.Contains("--collect"))
     {
         heartbeat = Collectors.Heartbeat(ServiceHealth.Healthy, null, TimeProvider.System),
         inventory = Collectors.Inventory(Guid.Empty),
+        software_only_if_organisation_enabled = Collectors.Software(),
         key_protection_available = DeviceKey.TpmAvailable() ? "tpm" : "software_dpapi",
     }, new JsonSerializerOptions(Wire.Json) { WriteIndented = true }));
     return 0;
@@ -35,6 +36,8 @@ builder.Services.AddSingleton<SessionBridge>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SessionBridge>());
 builder.Services.AddSingleton<LockHost>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LockHost>());
+builder.Services.AddSingleton<LostModeHost>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LostModeHost>());
 builder.Services.AddHostedService<CommandWorker>();
 await builder.Build().RunAsync();
 return 0;

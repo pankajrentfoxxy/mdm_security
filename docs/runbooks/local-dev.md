@@ -55,7 +55,7 @@ The API listens on `http://localhost:5080` (admin) and `https://localhost:5443` 
 2. *Devices → Register device* with this machine's BIOS serial (`(Get-CimInstance Win32_BIOS).SerialNumber`).
 3. *Enrollment and QC* → generate a token.
 4. Run the agent without admin rights:
-   `agent/src/Rdc.Agent.Service/bin/Debug/net10.0-windows/win-x64/RdcAgent.exe --dev-user-scope --endpoint https://localhost:5443/ --enroll-token <token> --insecure-dev-tls`
+   `agent/src/Rdc.Agent.Service/bin/Debug/net10.0-windows10.0.19041.0/win-x64/RdcAgent.exe --dev-user-scope --endpoint https://localhost:5443/ --enroll-token <token> --insecure-dev-tls`
    (`--insecure-dev-tls` only tolerates the untrusted `CN=localhost` dev certificate and only for a localhost endpoint.)
 5. See what the agent would send without enrolling: `RdcAgent.exe --collect`.
 6. Simulated fleet: `dotnet run --project simulator/Rdc.Simulator -- --devices 50 --minutes 2 --interval-seconds 20 --insecure-dev-tls`

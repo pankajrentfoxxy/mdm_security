@@ -6,7 +6,7 @@ import {
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAdjustments, IconAlertTriangle, IconBuildingSkyscraper, IconChartBar, IconChecklist, IconFileSearch, IconHome, IconKey, IconDeviceLaptop,
+  IconAdjustments, IconAlertTriangle, IconApps, IconBuildingSkyscraper, IconChartBar, IconChecklist, IconFileSearch, IconHome, IconKey, IconDeviceLaptop,
   IconLifebuoy, IconLogout, IconMoon, IconPlugConnected, IconRocket, IconSearch, IconShieldLock, IconSun, IconTerminal2, IconUsers,
   IconUserShield, IconBriefcase, type Icon,
 } from '@tabler/icons-react';
@@ -24,6 +24,7 @@ import { ErpSync } from './Erp';
 import { AuditExport, UserActions, BreakGlassPanel } from './Admin';
 import { OperatorConsole, OrganisationSettings, roleLabel, Setup, SignIn, SupportAccess, SupportBanner, TenantSwitcher } from './Tenancy';
 import { Home } from './Home';
+import { SoftwarePage } from './Tracking';
 import { navigate, useRoute } from './router';
 import { EmptyState, PageHeader, Status } from './ui';
 
@@ -39,6 +40,7 @@ const NAV: NavGroup[] = [
   { title: 'Devices', items: [
     { path: '/devices', label: 'All devices', icon: IconDeviceLaptop, perm: 'device_read' },
     { path: '/enrollment', label: 'Set up new devices', icon: IconChecklist, perm: 'qc_sign_off' },
+    { path: '/software', label: 'Software', icon: IconApps, perm: 'device_read' },
     { path: '/alerts', label: 'Alerts', icon: IconAlertTriangle, perm: 'security_event_read' },
   ] },
   { title: 'Actions', items: [
@@ -136,11 +138,12 @@ function Page({ me, perms, parts }: { me: Schemas['MeDto']; perms: Set<string>; 
   const [a, b, c] = parts;
   switch (a) {
     case undefined: return <Home me={me} perms={perms} />;
-    case 'fleet': return need('fleet_read', <FleetOverview />);
+    case 'fleet': return need('fleet_read', <FleetOverview canReadDevices={perms.has('device_read')} />);
     case 'devices':
       if (!b) return need('device_read', <DeviceList me={me} canRegister={perms.has('device_register')} onOpen={openDevice} />);
       return need('device_read', <DeviceDetail id={b} tab={c} me={me} perms={perms} onBack={() => navigate('/devices')} />);
     case 'enrollment': return need('qc_sign_off', <QcScreen canCreateToken={perms.has('enrollment_token_create')} />);
+    case 'software': return need('device_read', <SoftwarePage />);
     case 'alerts': return need('security_event_read', <Alerts perms={perms} onOpenDevice={openDevice} />);
     case 'commands':
       if (!b) return need('command_read', <CommandCenter onOpen={(id) => navigate(`/commands/${id}`)} />);

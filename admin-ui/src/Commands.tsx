@@ -21,6 +21,7 @@ export const COMMAND_LABEL: Record<string, string> = {
   refresh_inventory: 'Refresh hardware details', refresh_policy: 'Refresh settings', collect_health: 'Collect health report',
   rotate_certificate: 'Renew device certificate', session_lock: 'Lock the screen', show_notice: 'Show a message on screen',
   vendor_lock: 'Vendor Lock', vendor_unlock: 'Unlock (online)', set_checkin_deadline: 'Set offline deadline',
+  lost_mode_on: 'Turn on Lost mode', lost_mode_off: 'Turn off Lost mode', locate_now: 'Locate now',
 };
 export const commandLabel = (t: string) => COMMAND_LABEL[t] ?? label(t);
 

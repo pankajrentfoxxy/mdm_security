@@ -25,10 +25,13 @@ RDC is an asset-protection and IT-security tool for company-owned rental laptops
 | BIOS supervisor passwords (M3) | Backend (generated) | Firmware protection of vendor-owned laptops | Secret | Wrapped by tenant KMS key; superseded on regeneration; reveal audited |
 | Vendor Lock records and unlock-code metadata (M3) | Backend | Restricting an unpaid, unreturned, lost or stolen laptop; dispute evidence | Reason and evidence reference; staff ids. Codes are never stored | Same as commands |
 | Device unlock key K_dev (M3) | Backend derives, agent keeps (DPAPI) | Checking offline unlock codes | Secret per device | Derived, not stored on the server; on the device until uninstall |
+| Precise location: latitude, longitude, accuracy, time (ADR-0025) | Agent, **only in Lost mode**: reported lost or stolen, approved by a second person, banner on screen | Finding a lost or stolen laptop | **Yes** (may show where a person is) | 90 days; every view audited; off unless the tenant switches it on |
+| Installed software: name, version, publisher, for programs installed for all users (ADR-0025) | Agent | Finding old or unwanted versions | Low | Latest list only; deleted when switched off or not renewed for 90 days; off by default |
+| Alert recipients: email addresses and webhook addresses (ADR-0025) | Tenant admin | Sending alerts | Business contact | Until removed on request; the message names the device and alert type only |
 | Audit events | Backend | Accountability, dispute evidence | May contain staff identifiers | ≥ 3 years, immutable |
 
 ## Never collected (enforced by allow-list and code review)
-Screenshots, keystrokes, clipboard, browser history/data, file names or contents, installed-app lists, user names on the device, webcam/microphone, GPS/Wi-Fi location, IP geolocation, SSIDs, MAC addresses (only keyed hashes, see above), user activity.
+Screenshots, keystrokes, clipboard, browser history/data, file names or contents, programs installed for one user only, app usage, user names on the device, webcam/microphone, location outside Lost mode, IP geolocation, SSIDs, MAC addresses (only keyed hashes, see above), user activity.
 
 ## Hosting and residency
 India region by default (Azure Central India / AWS ap-south-1). Backups and immutable archives in the same region.
@@ -40,3 +43,6 @@ India region by default (Azure Central India / AWS ap-south-1). Backups and immu
 ## Open items for legal
 - Lawful basis and notice wording for customer staff using rented laptops (disclosure text, Phase 5).
 - Retention periods above are defaults to confirm.
+
+- ADR-0025: sign off the Lost mode banner, the location and software wording in the device disclosure, and the 90-day location period, before
+  any tenant switches them on. Email relay and webhook targets may be outside India: confirm the transfer position.

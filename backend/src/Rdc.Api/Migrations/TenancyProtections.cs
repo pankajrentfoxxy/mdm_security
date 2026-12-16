@@ -10,7 +10,10 @@ internal static class TenancyProtections
     public const string RentFoxxyTenantId = "0194f3a2-7c1e-7b4d-9a61-5e2f8c0d1b01";
 
     /// <summary>Every tenant-owned table (the architecture test checks this list against the model). Add a new one to its phase's list.</summary>
-    public static string[] TenantTables => [.. M1Tables, .. M2Tables, .. M3Tables];
+    public static string[] TenantTables => [.. M1Tables, .. M2Tables, .. M3Tables, .. T1Tables];
+
+    /// <summary>Tracking (ADR-0025): Lost mode, software inventory, alert delivery.</summary>
+    public static readonly string[] T1Tables = ["lost_modes", "location_samples", "installed_software", "alert_channels", "alert_deliveries"];
 
     /// <summary>M3 (ADR-0022): Vendor Lock and escrow.</summary>
     public static readonly string[] M3Tables = ["vendor_locks", "unlock_codes", "escrowed_secrets"];

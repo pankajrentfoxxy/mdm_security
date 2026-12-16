@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Anchor, Badge, Button, Code, Divider, Group, Image, Modal, NumberInput, Paper, PasswordInput, Select, Stack, Table, Text, TextInput,
-  Textarea, Title, SimpleGrid, Box, ThemeIcon, SegmentedControl,
+  Textarea, Title, SimpleGrid, Box, ThemeIcon, SegmentedControl, Switch,
 } from '@mantine/core';
 import { IconBuildingSkyscraper, IconCheck } from '@tabler/icons-react';
 import { api, type Schemas } from './api/client';
 import { activeGrant, login, setBuiltInSession, ssoEnabled, switchTenant } from './auth';
 import { ErrorBox } from './ErrorBox';
 import { PageHeader } from './ui';
+import { AlertChannels } from './Tracking';
 import { StepUpHint } from './Commands';
 import { formatIst } from './time';
 
@@ -410,12 +411,13 @@ export function OrganisationSettings() {
   const qc = useQueryClient();
   const tenant = useQuery({ queryKey: ['tenant'], queryFn: async () => (await api.GET('/v1/tenant')).data! });
   const idps = useQuery({ queryKey: ['idps'], queryFn: async () => (await api.GET('/v1/tenant/identity-providers')).data! });
-  const [edit, setEdit] = useState<{ display_name: string; support_contact: string; offline_alert_days: number; reason: string } | null>(null);
+  const [edit, setEdit] = useState<{ display_name: string; support_contact: string; offline_alert_days: number; location_enabled: boolean; software_inventory_enabled: boolean; reason: string } | null>(null);
   const [idp, setIdp] = useState<{ issuer: string; audience: string; display_name: string; reason: string } | null>(null);
   const [invite, setInvite] = useState<{ email: string; display_name: string; reason: string } | null>(null);
   const [invited, setInvited] = useState<Schemas['CreatedUserDto'] | null>(null);
   const save = useMutation({
-    mutationFn: async () => (await api.PUT('/v1/tenant', { body: { display_name: edit!.display_name, support_contact: edit!.support_contact || null, offline_alert_days: edit!.offline_alert_days, reason: edit!.reason } })).data,
+    mutationFn: async () => (await api.PUT('/v1/tenant', { body: { display_name: edit!.display_name, support_contact: edit!.support_contact || null, offline_alert_days: edit!.offline_alert_days,
+      location_enabled: edit!.location_enabled, software_inventory_enabled: edit!.software_inventory_enabled, reason: edit!.reason } })).data,
     onSuccess: () => { setEdit(null); void qc.invalidateQueries({ queryKey: ['tenant'] }); void qc.invalidateQueries({ queryKey: ['me'] }); },
   });
   const addIdp = useMutation({
@@ -444,11 +446,15 @@ export function OrganisationSettings() {
               <Text size="sm">Sign-in name: <Code>{t.slug}</Code> · Plan: {t.plan} · Device quota: {t.device_quota}</Text>
               <Text size="sm">Support contact shown to your customers: {t.support_contact ?? <Text span c="orange.8">not set</Text>}</Text>
               <Text size="sm">Alert when a device has been offline for {t.offline_alert_days} days</Text>
+              <Text size="sm">Location in Lost mode: {t.location_enabled ? 'on' : 'off'} · Software inventory: {t.software_inventory_enabled ? 'on' : 'off'}</Text>
             </Stack>
-            <Button variant="default" onClick={() => setEdit({ display_name: t.display_name, support_contact: t.support_contact ?? '', offline_alert_days: t.offline_alert_days, reason: '' })}>Edit</Button>
+            <Button variant="default" onClick={() => setEdit({ display_name: t.display_name, support_contact: t.support_contact ?? '', offline_alert_days: t.offline_alert_days,
+              location_enabled: t.location_enabled, software_inventory_enabled: t.software_inventory_enabled, reason: '' })}>Edit</Button>
           </Group>
         </Paper>
       )}
+
+      <AlertChannels />
 
       <Group justify="space-between" mt="md">
         <Title order={4}>Company sign-in (SSO)</Title>
@@ -484,6 +490,10 @@ export function OrganisationSettings() {
             <TextInput label="Support contact" description="Shown on notices and the restricted sign-in screen." value={edit.support_contact} onChange={(e) => setEdit({ ...edit, support_contact: e.currentTarget.value })} />
             <NumberInput label="Offline alert after (days)" description="An alert is raised once per offline period. 1–90." min={1} max={90}
               value={edit.offline_alert_days} onChange={(v) => setEdit({ ...edit, offline_alert_days: Number(v) || 1 })} />
+            <Switch label="Allow location in Lost mode" description="Only for laptops reported lost or stolen, with a banner on their screen, after a second person approves. Your contracts must tell customers about it. Turning this off ends every Lost mode."
+              checked={edit.location_enabled} onChange={(e) => setEdit({ ...edit, location_enabled: e.currentTarget.checked })} />
+            <Switch label="Collect the list of installed software" description="Programs installed for all users: name, version, publisher. Never usage. Only on laptops whose contract tells the customer about management. Turning this off deletes the lists."
+              checked={edit.software_inventory_enabled} onChange={(e) => setEdit({ ...edit, software_inventory_enabled: e.currentTarget.checked })} />
             <Reason value={edit.reason} onChange={(v) => setEdit({ ...edit, reason: v })} />
             {save.error && <StepUpHint error={save.error} />}
             <Button onClick={() => save.mutate()} disabled={!ok(edit.reason) || !edit.display_name.trim()} loading={save.isPending}>Save</Button>

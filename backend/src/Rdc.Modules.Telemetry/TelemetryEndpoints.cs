@@ -26,6 +26,7 @@ internal static class TelemetryRegistration
     public static void Register(IServiceCollection s)
     {
         s.AddScoped<ITelemetryQuery, TelemetryQuery>();
+        s.AddScoped<ISoftwareInventory, SoftwareStore>();
         s.AddHostedService<HeartbeatPartitionJob>();
     }
 }
@@ -53,8 +54,8 @@ internal static class TelemetryEndpoints
     }
 
     private static async Task<IResult> PostHeartbeat(HttpRequest request, DeviceContext device, RdcDbContext db, IDeviceRegistry devices,
-        ICustomerDirectory customers, IPolicyQuery policies, ICommandQueue commands, ILockControl lockControl, IOptions<HeartbeatOptions> hb, TimeProvider clock,
-        CancellationToken ct)
+        ICustomerDirectory customers, IPolicyQuery policies, ICommandQueue commands, ILockControl lockControl, ITenants tenants, TenantContext tenant,
+        IOptions<HeartbeatOptions> hb, TimeProvider clock, CancellationToken ct)
     {
         var (body, error) = await SchemaGate.ReadAsync(request, ct);
         if (error is not null) return error;
@@ -74,7 +75,7 @@ internal static class TelemetryEndpoints
         // In the warehouse or with an RDC-only customer the watchdog restores the agent; with customer IT involved it only reports.
         var restore = terms is null || terms.ManagementModel == "rdc_only";
         return TypedResults.Ok(new HeartbeatResponse(interval, hb.Value.JitterPercent, await commands.HasPendingAsync(id.DeviceId, ct), policy.Epoch, restore,
-            await lockControl.CurrentStatementAsync(ct)));
+            await lockControl.CurrentStatementAsync(ct), SoftwareEndpoints.Allowed(await tenants.GetAsync(tenant.Required, ct), dev, terms)));
     }
 
     private static Heartbeat ToEntity(JsonElement body, Guid deviceId, DateTimeOffset receivedAt)
@@ -287,6 +288,13 @@ internal sealed class TelemetryQuery(RdcDbContext db, TimeProvider clock) : ITel
         return s is null ? null : (s.CapturedAt, JsonNode.Parse(s.Payload)!);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, JsonNode>> LatestInventoriesAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default)
+    {
+        var rows = await db.Set<InventorySnapshot>().AsNoTracking().Where(x => deviceIds.Contains(x.DeviceId))
+            .GroupBy(x => x.DeviceId).Select(g => g.OrderByDescending(x => x.CapturedAt).First()).ToListAsync(ct);
+        return rows.ToDictionary(x => x.DeviceId, x => JsonNode.Parse(x.Payload)!);
+    }
+
     public async Task<IReadOnlyList<HeartbeatBucket>> HourlyBucketsAsync(Guid deviceId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)
     {
         // ponytail: bucketed in memory; at most 31 days x 12/h ≈ 9k rows per device. Move to date_trunc SQL if the window grows.
@@ -313,6 +321,9 @@ internal sealed partial class HeartbeatPartitionJob(IServiceScopeFactory scopes,
                 month = new DateOnly(month.Year, month.Month, 1);
                 for (var i = 0; i < 3; i++)
                     await db.Database.ExecuteSqlAsync($"SELECT rdc_ensure_heartbeat_partition({month.AddMonths(i)})", stoppingToken);
+                var stale = clock.GetUtcNow().AddDays(-90); // a device that stopped reporting does not keep its software list for ever
+                await TenantScopes.ForEachTenantAsync(scopes, (sp, c) => sp.GetRequiredService<RdcDbContext>().Set<InstalledSoftware>()
+                    .Where(s => s.ReportedAt < stale).ExecuteDeleteAsync(c), stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { LogFailed(log, ex); }
         } while (await timer.WaitForNextTickAsync(stoppingToken));

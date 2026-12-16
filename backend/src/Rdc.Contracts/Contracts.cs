@@ -97,7 +97,7 @@ public sealed record RenewCertificateRequest(string CsrPem, string KeyProtection
 /// only reports a stopped agent and never restarts it (ADR-0020, M2 decision 1).</summary>
 /// <summary>lock_control: the latest platform-signed Vendor Lock kill-switch statement (ADR-0022), or null if none was ever issued.</summary>
 public sealed record HeartbeatResponse(int NextIntervalSeconds, int JitterPercent, bool PendingCommands, int? PolicyVersion, bool WatchdogRestore = true,
-    JsonObject? LockControl = null);
+    JsonObject? LockControl = null, bool SoftwareInventory = false);
 
 // ---------- Security events ----------
 
@@ -286,14 +286,16 @@ public sealed record BreakGlassActivationDto(Guid Id, Guid UserId, string Subjec
 
 public sealed record TenantDto(Guid Id, string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string KycStatus,
     string Plan, int DeviceQuota, string Region, string? SupportContact, Guid? DevicesureOrgId, string Status, string? SuspendedReason, bool IsPlatform,
-    DateTimeOffset CreatedAt, long? ActiveDevices = null, int OfflineAlertDays = 3, string CustomerType = "vendor");
+    DateTimeOffset CreatedAt, long? ActiveDevices = null, int OfflineAlertDays = 3, string CustomerType = "vendor",
+    bool LocationEnabled = false, bool SoftwareInventoryEnabled = false);
 
 public sealed record CreateTenantRequest(string Slug, string LegalName, string DisplayName, string? RegistrationNo, string? Gstin, string Plan,
     int DeviceQuota, string? SupportContact, string Reason, string? CustomerType = null);
 
 public sealed record TenantActionRequest(string Reason);
 
-public sealed record UpdateTenantSettingsRequest(string DisplayName, string? SupportContact, string Reason, int? OfflineAlertDays = null);
+public sealed record UpdateTenantSettingsRequest(string DisplayName, string? SupportContact, string Reason, int? OfflineAlertDays = null,
+    bool? LocationEnabled = null, bool? SoftwareInventoryEnabled = null);
 
 public sealed record IdentityProviderDto(Guid Id, string Issuer, string Audience, string DisplayName, string Status, DateTimeOffset CreatedAt);
 
@@ -325,3 +327,38 @@ public sealed record RequestSupportGrantRequest(Guid TargetTenantId, string Reas
 
 public sealed record SupportGrantDto(Guid Id, Guid TenantId, string? TenantName, Guid RequestedBy, string RequestedByEmail, string Reason, string Status,
     DateTimeOffset RequestedAt, Guid? DecidedBy, DateTimeOffset? DecidedAt, DateTimeOffset? ExpiresAt);
+
+// ---------- Lost mode and location (ADR-0025) ----------
+
+/// <summary>state: pending | active | ended | not_applied. location_status: ok | windows_location_off | no_fix | banner_not_shown (null = no report yet).</summary>
+public sealed record LostModeDto(Guid Id, string Category, string Reason, string State, string CommandState, Guid RequestedBy, DateTimeOffset CreatedAt,
+    DateTimeOffset? AppliedAt, DateTimeOffset? EndedAt, string? EndedBy, string? LocationStatus, DateTimeOffset? LocationStatusAt);
+public sealed record LocationSampleDto(Guid Id, Guid LostModeId, double Latitude, double Longitude, int AccuracyM, DateTimeOffset CapturedAt, DateTimeOffset ReceivedAt);
+
+// ---------- Installed software (ADR-0025) ----------
+
+public sealed record SoftwareItemDto(string Name, string? Version, string? Publisher);
+public sealed record DeviceSoftwareDto(DateTimeOffset? ReportedAt, IReadOnlyList<SoftwareItemDto> Items);
+public sealed record SoftwareSummaryDto(string Name, string? Version, string? Publisher, int Devices);
+public sealed record SoftwareDeviceDto(Guid DeviceId, string? AssetId, string? Version, DateTimeOffset ReportedAt);
+
+// ---------- Alert delivery (ADR-0025) ----------
+
+/// <summary>target is masked for webhooks (scheme and host only): the full URL may itself be a credential.</summary>
+public sealed record AlertChannelDto(Guid Id, string Kind, string Name, string Target, string MinSeverity, bool Enabled, DateTimeOffset CreatedAt,
+    int Pending, DateTimeOffset? LastDeliveredAt, string? LastError, DateTimeOffset? LastErrorAt);
+/// <summary>kind: email | webhook. target: an email address or an https URL.</summary>
+public sealed record CreateAlertChannelRequest(string Kind, string Name, string Target, string MinSeverity, string Reason);
+/// <summary>signing_secret: webhooks only, shown once.</summary>
+public sealed record AlertChannelCreatedDto(AlertChannelDto Channel, string? SigningSecret);
+public sealed record AlertChannelActionRequest(string Reason);
+
+// ---------- Bulk import, export, compliance (ADR-0025) ----------
+
+public sealed record ImportDevicesRequest(string Csv, bool DryRun, string Reason);
+public sealed record ImportRowErrorDto(int Line, string Code, string Message);
+/// <summary>applied is false for a dry run and whenever any row has an error: an import is all or nothing.</summary>
+public sealed record ImportDevicesResult(bool Applied, int Rows, int New, int Unchanged, IReadOnlyList<ImportRowErrorDto> Errors);
+/// <summary>Counts over managed devices with the agent installed. unknown = not reported or not readable.</summary>
+public sealed record ComplianceCheckDto(string Check, int Passing, int Failing, int Unknown);
+public sealed record ComplianceDto(int Devices, int Compliant, int NeedsAttention, int Unknown, IReadOnlyList<ComplianceCheckDto> Checks, DateTimeOffset AsOf);

@@ -137,24 +137,10 @@ internal static class AuditEndpoints
 
     private static string Csv(IEnumerable<AuditEventDto> rows)
     {
-        static string F(object? v)
-        {
-            var s = v switch
-            {
-                null => "",
-                DateTimeOffset d => d.ToString("O", CultureInfo.InvariantCulture),
-                JsonNode n => n.ToJsonString(),
-                IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
-                _ => v.ToString() ?? "",
-            };
-            // Quote everything; neutralise spreadsheet formula injection.
-            if (s.Length > 0 && "=+-@\t\r".Contains(s[0], StringComparison.Ordinal)) s = "'" + s;
-            return "\"" + s.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
-        }
         var sb = new System.Text.StringBuilder("seq,occurred_at,actor_type,actor_id,actor_ip,action,target_type,target_id,correlation_id,reason,break_glass,before,after,prev_hash,hash\n");
         foreach (var e in rows)
-            sb.AppendJoin(',', F(e.Seq), F(e.OccurredAt), F(e.ActorType), F(e.ActorId), F(e.ActorIp), F(e.Action), F(e.TargetType), F(e.TargetId),
-                F(e.CorrelationId), F(e.Reason), F(e.BreakGlass), F(e.Before), F(e.After), F(e.PrevHash), F(e.Hash)).Append('\n');
+            sb.AppendJoin(',', CsvCell.Of(e.Seq), CsvCell.Of(e.OccurredAt), CsvCell.Of(e.ActorType), CsvCell.Of(e.ActorId), CsvCell.Of(e.ActorIp), CsvCell.Of(e.Action), CsvCell.Of(e.TargetType), CsvCell.Of(e.TargetId),
+                CsvCell.Of(e.CorrelationId), CsvCell.Of(e.Reason), CsvCell.Of(e.BreakGlass), CsvCell.Of(e.Before), CsvCell.Of(e.After), CsvCell.Of(e.PrevHash), CsvCell.Of(e.Hash)).Append('\n');
         return sb.ToString();
     }
 

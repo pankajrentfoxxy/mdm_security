@@ -51,6 +51,10 @@ public sealed class RdcFixture : IAsyncLifetime
     /// <summary>Stands in for the CRM module (outbox deliveries, reconciliation reads).</summary>
     public StubCrm Crm { get; } = new();
 
+    /// <summary>Stands in for customers' alert webhooks; alert emails are written to <see cref="MailDirectory"/>.</summary>
+    public StubAlerts Alerts { get; } = new();
+    public string MailDirectory { get; } = Directory.CreateTempSubdirectory("rdc-test-mail-").FullName;
+
     public async ValueTask InitializeAsync()
     {
         await _pg.StartAsync();
@@ -91,10 +95,13 @@ public sealed class RdcFixture : IAsyncLifetime
             w.UseSetting("Erp:InboundSecrets:0", ErpInboundSecret);
             w.UseSetting("Erp:OutboundSecret", ErpOutboundSecret);
             w.UseSetting("Erp:CrmBaseUrl", CrmBaseUrl);
+            w.UseSetting("Smtp:From", "alerts@devisafe.test");
+            w.UseSetting("Smtp:PickupDirectory", MailDirectory);
             w.ConfigureServices(s =>
             {
                 s.AddSingleton<IObjectStore>(Store);
                 s.AddHttpClient("crm").ConfigurePrimaryHttpMessageHandler(() => Crm);
+                s.AddHttpClient("alerts").ConfigurePrimaryHttpMessageHandler(() => Alerts);
                 s.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, o =>
                 {
                     o.Authority = null;
@@ -115,6 +122,7 @@ public sealed class RdcFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _pg.DisposeAsync();
+        Directory.Delete(MailDirectory, recursive: true);
     }
 
     public static string Token(string sub, bool mfa = true, TimeSpan? authAge = null, string? email = null)
@@ -238,6 +246,18 @@ public sealed class InMemoryObjectStore : IObjectStore
     }
 
     public Task<byte[]> GetAsync(string key, CancellationToken ct = default) => Task.FromResult(Objects[key]);
+}
+
+public sealed class StubAlerts : HttpMessageHandler
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(HttpRequestMessage Request, byte[] Body)> Received { get; } = new();
+    public System.Net.HttpStatusCode Status { get; set; } = System.Net.HttpStatusCode.OK;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        Received.Enqueue((request, await request.Content!.ReadAsByteArrayAsync(ct)));
+        return new HttpResponseMessage(Status);
+    }
 }
 
 /// <summary>Records requests to the CRM and answers them: 200 for events, the configured items for reconciliation.</summary>

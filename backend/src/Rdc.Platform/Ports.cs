@@ -50,9 +50,18 @@ public interface ITelemetryQuery
 {
     Task<IReadOnlyDictionary<Guid, HeartbeatSummary>> LatestHeartbeatsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
     Task<(DateTimeOffset CapturedAt, JsonNode Payload)?> LatestInventoryAsync(Guid deviceId, CancellationToken ct = default);
+    /// <summary>Latest inventory payload per device (one query); devices that never reported are absent.</summary>
+    Task<IReadOnlyDictionary<Guid, JsonNode>> LatestInventoriesAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
     Task<IReadOnlyList<HeartbeatBucket>> HourlyBucketsAsync(Guid deviceId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default);
     /// <summary>Devices whose latest heartbeat (last 35 days) reports policy_version_applied ≥ <paramref name="epoch"/>.</summary>
     Task<int> CountOnPolicyAsync(int epoch, CancellationToken ct = default);
+}
+
+/// <summary>Implemented by Telemetry (ADR-0025).</summary>
+public interface ISoftwareInventory
+{
+    /// <summary>Deletes every stored software row of this tenant: switching the setting off also removes what it collected. Returns how many.</summary>
+    Task<int> DeleteAllAsync(CancellationToken ct = default);
 }
 
 /// <summary>Implemented by Security. Raising an event never triggers a command (no punitive automation).</summary>
@@ -62,6 +71,7 @@ public interface ISecurityEvents
     Task RaiseAsync(string type, string severity, Guid? deviceId, JsonObject details, bool? signatureValid = null, CancellationToken ct = default);
     /// <param name="deviceId">null = whole fleet.</param>
     Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<Guid, int>> OpenCountsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default);
     /// <summary>
     /// Raises the alert with its catalogue severity unless one of the same type, device and <paramref name="dedupeKey"/> is still open
     /// (or was raised within <paramref name="window"/>). Returns whether it was raised. Never queues a command.
@@ -203,7 +213,8 @@ public sealed class HeartbeatOptions
 
 /// <summary>A tenant as other modules see it. Implemented by Tenancy.</summary>
 public sealed record TenantInfo(Guid Id, string Slug, string DisplayName, string Status, string Plan, bool IsPlatform, int DeviceQuota,
-    string? SupportContact, string? DeviceCaCertificatePem, int OfflineAlertDays = 3, string CustomerType = "vendor")
+    string? SupportContact, string? DeviceCaCertificatePem, int OfflineAlertDays = 3, string CustomerType = "vendor",
+    bool LocationEnabled = false, bool SoftwareInventoryEnabled = false)
 {
     public bool IsActive => Status == "active";
 }

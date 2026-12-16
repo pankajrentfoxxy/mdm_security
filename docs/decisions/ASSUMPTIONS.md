@@ -162,3 +162,12 @@ Every default below is configurable. "Phase" = first phase whose code depends on
 | S-2 | Staging uses DEV-labelled, server-generated keys and CA; they never become production keys. | Low. |
 | S-3 | The test laptop installer is unsigned until a code-signing certificate exists. | Low for a test laptop; blocker for customers. |
 | S-4 | MinIO 2025-09 (last official image) is acceptable for staging object storage. | Low; production uses managed S3. |
+
+## Assumptions introduced in Phase T1
+
+| ID | Assumption | Risk if wrong |
+|---|---|---|
+| T-1 | Windows lets a LocalSystem service read the location when the user has location on. | Medium: the reading moves to the session host (`lost-mode-test.md`). |
+| T-2 | A customer contract that discloses management also covers Lost mode and the software list. | High: legal must confirm or the disclosure needs its own flag. |
+| T-3 | 90 days is the right period for positions. | Low: one constant. |
+| T-4 | Alerts may go by email without device owner or customer names. | Low. |

@@ -47,6 +47,28 @@ internal static partial class Collectors
 
     // ---------- Components (ADR-0018): identifiers for change detection, read-only ----------
 
+    /// <summary>
+    /// Programs installed for the whole machine, from the Windows uninstall list (ADR-0025). Never per-user installs: the user's own hive is
+    /// not read. Windows updates and hidden components are left out.
+    /// </summary>
+    public static SoftwarePayload Software() => new(new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" }
+        .SelectMany(path => Safe(() => InstalledIn(path), []))
+        .DistinctBy(s => (s.Name, s.Version)).OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Take(1000).ToList());
+
+    private static List<SoftwareItem> InstalledIn(string path)
+    {
+        using var root = Registry.LocalMachine.OpenSubKey(path);
+        var found = new List<SoftwareItem>();
+        foreach (var name in root?.GetSubKeyNames() ?? [])
+        {
+            using var k = root!.OpenSubKey(name);
+            if (k?.GetValue("DisplayName") is not string display || string.IsNullOrWhiteSpace(display) || k.GetValue("SystemComponent") is 1 || k.GetValue("ParentKeyName") is not null) continue;
+            static string? Text(object? v, int max) => v is string s && !string.IsNullOrWhiteSpace(s) ? Trunc(s.Trim(), max) : null;
+            found.Add(new SoftwareItem(Text(display, 200)!, Text(k.GetValue("DisplayVersion"), 64), Text(k.GetValue("Publisher"), 120)));
+        }
+        return found;
+    }
+
     private static Components ComponentList(Guid deviceId) => new(Safe(DiskComponents, []), Safe(MemoryComponents, []), Safe(BatteryComponents, []),
         Safe(BaseboardInfo, null), Safe(() => NicIds(deviceId), []));
 

@@ -45,6 +45,8 @@ public enum Permission
     RecoveryCodeIssue,
     /// <summary>M3: read and store escrowed BitLocker recovery keys and BIOS supervisor passwords (reveal needs step-up).</summary>
     SecretEscrowRead,
+    /// <summary>ADR-0025: see where a device in Lost mode was. Security roles only; every view is audited.</summary>
+    LocationRead,
     // Platform (operator) permissions. Only roles held in the platform tenant carry them.
     PlatformTenantsRead,
     PlatformTenantsManage,
@@ -94,7 +96,7 @@ public static class Rbac
             Permission.SelfRead, Permission.FleetRead, Permission.DeviceRead, Permission.CommandRead,
             Permission.CommandRequestRoutine, Permission.CommandRequestSensitive, Permission.VendorLockRequest, Permission.UnlockCodeIssue, Permission.PolicyRead,
             Permission.PolicyDraft, Permission.TemplateDraft, Permission.ContractRead, Permission.RecoveryRead,
-            Permission.SecurityEventRead, Permission.SecurityEventManage, Permission.AuditRead,
+            Permission.SecurityEventRead, Permission.SecurityEventManage, Permission.AuditRead, Permission.LocationRead,
         ],
         [Role.SecurityApprover] =
         [
@@ -102,6 +104,7 @@ public static class Rbac
             Permission.PolicyRead, Permission.PolicyPublish, Permission.TemplatePublish, Permission.CustomerFlagsManage,
             Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead, Permission.SecurityEventManage,
             Permission.AuditRead, Permission.DecommissionVerify, Permission.UnlockCodeIssue, Permission.RecoveryCodeIssue, Permission.SecretEscrowRead,
+            Permission.LocationRead,
         ],
         [Role.TenantAdmin] =
         [

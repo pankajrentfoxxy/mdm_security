@@ -376,6 +376,63 @@ namespace Rdc.Api.Migrations
                     b.ToTable("command_transitions", (string)null);
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Commands.LocationSample", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("AccuracyM")
+                        .HasColumnType("integer")
+                        .HasColumnName("accuracy_m");
+
+                    b.Property<DateTimeOffset>("CapturedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("captured_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("latitude");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("longitude");
+
+                    b.Property<Guid>("LostModeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lost_mode_id");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_location_samples");
+
+                    b.HasIndex("TenantId", "LostModeId")
+                        .HasDatabaseName("ix_location_samples_tenant_id_lost_mode_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CapturedAt" }, "ix_location_samples_device_id_captured_at")
+                        .HasDatabaseName("ix_location_samples_device_id_captured_at");
+
+                    b.HasIndex(new[] { "TenantId", "ReceivedAt" }, "ix_location_samples_received_at")
+                        .HasDatabaseName("ix_location_samples_received_at");
+
+                    b.ToTable("location_samples", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_location_samples_range", "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180");
+                        });
+                });
+
             modelBuilder.Entity("Rdc.Modules.Commands.LockKillSwitch", b =>
                 {
                     b.Property<int>("Seq")
@@ -408,6 +465,72 @@ namespace Rdc.Api.Migrations
                         .HasName("pk_lock_kill_switch");
 
                     b.ToTable("lock_kill_switch", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.LostMode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AppliedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("applied_at");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<Guid?>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("ended_by");
+
+                    b.Property<string>("LocationStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("location_status");
+
+                    b.Property<DateTimeOffset?>("LocationStatusAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("location_status_at");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_lost_modes");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_lost_modes_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CreatedAt" }, "ix_lost_modes_device_id_created_at")
+                        .HasDatabaseName("ix_lost_modes_device_id_created_at");
+
+                    b.ToTable("lost_modes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_lost_modes_category", "category IN ('lost','stolen')");
+                        });
                 });
 
             modelBuilder.Entity("Rdc.Modules.Commands.UnlockCode", b =>
@@ -2110,6 +2233,129 @@ namespace Rdc.Api.Migrations
                     b.ToTable("recovery_case_notes", (string)null);
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Security.AlertChannel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("MinSeverity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("min_severity");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<byte[]>("SecretWrapped")
+                        .HasColumnType("bytea")
+                        .HasColumnName("secret_wrapped");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_alert_channels");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_alert_channels_tenant_id_id");
+
+                    b.ToTable("alert_channels", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_alert_channels_kind", "kind IN ('email','webhook')");
+                        });
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Security.AlertDelivery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<Guid>("ChannelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("channel_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("text")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastErrorAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_error_at");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<Guid?>("SecurityEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("security_event_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_alert_deliveries");
+
+                    b.HasIndex("TenantId", "SecurityEventId")
+                        .HasDatabaseName("ix_alert_deliveries_tenant_id_security_event_id");
+
+                    b.HasIndex(new[] { "TenantId", "ChannelId", "CreatedAt" }, "ix_alert_deliveries_channel_id_created_at")
+                        .HasDatabaseName("ix_alert_deliveries_channel_id_created_at");
+
+                    b.HasIndex(new[] { "TenantId", "NextAttemptAt" }, "ix_alert_deliveries_next_attempt_at")
+                        .HasDatabaseName("ix_alert_deliveries_next_attempt_at")
+                        .HasFilter("status = 'pending'");
+
+                    b.ToTable("alert_deliveries", (string)null);
+                });
+
             modelBuilder.Entity("Rdc.Modules.Security.SecurityEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2184,6 +2430,9 @@ namespace Rdc.Api.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_security_events");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_security_events_tenant_id_id");
 
                     b.HasIndex(new[] { "TenantId", "AgentEventId" }, "ix_security_events_agent_event_id")
                         .IsUnique()
@@ -2313,6 +2562,50 @@ namespace Rdc.Api.Migrations
                         .HasName("pk_heartbeats");
 
                     b.ToTable("heartbeats", (string)null);
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Telemetry.InstalledSoftware", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Publisher")
+                        .HasColumnType("text")
+                        .HasColumnName("publisher");
+
+                    b.Property<DateTimeOffset>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Version")
+                        .HasColumnType("text")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_installed_software");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "Name" }, "ix_installed_software_device_id_name")
+                        .HasDatabaseName("ix_installed_software_device_id_name");
+
+                    b.HasIndex(new[] { "TenantId", "Name" }, "ix_installed_software_name")
+                        .HasDatabaseName("ix_installed_software_name");
+
+                    b.ToTable("installed_software", (string)null);
                 });
 
             modelBuilder.Entity("Rdc.Modules.Telemetry.InventorySnapshot", b =>
@@ -2462,6 +2755,10 @@ namespace Rdc.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("legal_name");
 
+                    b.Property<bool>("LocationEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("location_enabled");
+
                     b.Property<int>("OfflineAlertDays")
                         .HasColumnType("integer")
                         .HasColumnName("offline_alert_days");
@@ -2485,6 +2782,10 @@ namespace Rdc.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("slug");
+
+                    b.Property<bool>("SoftwareInventoryEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("software_inventory_enabled");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2621,6 +2922,28 @@ namespace Rdc.Api.Migrations
                         .HasConstraintName("fk_command_transitions_commands_tenant_id_command_id");
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Commands.LocationSample", b =>
+                {
+                    b.HasOne("Rdc.Modules.Commands.LostMode", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "LostModeId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_location_samples_lost_modes_tenant_id_lost_mode_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.LostMode", b =>
+                {
+                    b.HasOne("Rdc.Modules.Commands.Command", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "Id")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_lost_modes_commands_tenant_id_id");
+                });
+
             modelBuilder.Entity("Rdc.Modules.Commands.VendorLock", b =>
                 {
                     b.HasOne("Rdc.Modules.Commands.Command", null)
@@ -2725,6 +3048,23 @@ namespace Rdc.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_recovery_case_notes_recovery_cases_tenant_id_case_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Security.AlertDelivery", b =>
+                {
+                    b.HasOne("Rdc.Modules.Security.AlertChannel", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ChannelId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_alert_deliveries_alert_channels_tenant_id_channel_id");
+
+                    b.HasOne("Rdc.Modules.Security.SecurityEvent", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "SecurityEventId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .HasConstraintName("fk_alert_deliveries_security_events_tenant_id_security_event_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Tenancy.IdentityProvider", b =>

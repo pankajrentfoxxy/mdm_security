@@ -51,6 +51,8 @@ internal static class CommandEndpoints
         if (d is null) return ("device_not_found", "Unknown device.");
         if (d.CurrentEnrollmentId is null) return ("device_not_enrolled", "The device has no active enrollment.");
         if (d.LifecycleState is "decommissioned" or "returned" or "reimaging") return ("device_not_active", $"Device is {d.LifecycleState}.");
+        if (LostModes.IsType(c.Type))
+            return await lockPolicy.CheckLostModeAsync(c, d, d.ActiveContractId is { } k ? await customers.GetContractAsync(k, ct) : null, ct);
         if (c.Type is not ("session_lock" or "show_notice" or "vendor_lock" or "vendor_unlock" or "set_checkin_deadline")) return null;
 
         if (c.Type == "show_notice" && JsonNode.Parse(c.Payload)!["category"]!.GetValue<string>() == "qc_test")
@@ -133,6 +135,11 @@ internal static class CommandEndpoints
         {
             if (LockPayloadError(type, req) is { } bad) return Problems.Of(400, bad.Code, bad.Detail);
         }
+        else if (type == "lost_mode_on")
+        {
+            if (req.Payload is not { Count: 1 } p || p["category"] is not JsonValue v || !v.TryGetValue<string>(out var category) || category is not ("lost" or "stolen"))
+                return Problems.Of(400, "invalid_payload", "lost_mode_on takes exactly {\"category\": \"lost\" | \"stolen\"}.");
+        }
         else if (req.Payload is { Count: > 0 }) return Problems.Of(400, "invalid_payload", $"{type} takes no payload.");
         var expiresIn = req.ExpiresInSeconds is { } secs ? TimeSpan.FromSeconds(secs) : spec.DefaultExpiry;
         if (expiresIn < TimeSpan.FromMinutes(5) || expiresIn > spec.MaxExpiry)
@@ -167,6 +174,16 @@ internal static class CommandEndpoints
                 ["display"] = VendorLocks.Display(vendor?.DisplayName ?? "Your vendor", terms?.SupportContact ?? vendor?.SupportContact, device.AssetId, category),
             }.ToJsonString();
         }
+        else if (type == "lost_mode_on")
+        {
+            commandId = Guid.CreateVersion7();
+            var terms = device.ActiveContractId is { } k ? await customers.GetContractAsync(k, ct) : null;
+            var vendor = await lockPolicy.TenantAsync(ct);
+            payload = LostModes.Payload(commandId.Value, req.Payload!["category"]!.GetValue<string>(), vendor?.DisplayName ?? "its owner",
+                terms?.SupportContact ?? vendor?.SupportContact).ToJsonString();
+        }
+        else if (LostModes.IsType(type)) // lost_mode_off, locate_now: the server names the Lost mode concerned
+            payload = new JsonObject { ["lost_mode_id"] = (await LostModes.OpenAsync(db, id, null, ct))?.Mode.Id.ToString() }.ToJsonString();
         else if (type is "vendor_unlock" or "set_checkin_deadline") payload = req.Payload!.ToJsonString();
         return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, lockPolicy, clock, ct, id, type, req.Reason.Trim(), sensitivity,
             expiresIn, req.BusinessCriticalAcknowledged, notice, payload, commandId,
@@ -241,6 +258,24 @@ internal static class CommandEndpoints
                 EvidenceRef = evidenceRef,
             });
             await db.SaveChangesAsync(ct);
+        }
+        else if (type == "lost_mode_on")
+        {
+            if (await LostModes.OpenAsync(db, deviceId, null, ct) is { } stale) await LostModes.EndAsync(db, lockPolicy.Audit, stale.Mode, "no_longer_permitted", now, ct);
+            db.Set<LostMode>().Add(new LostMode
+            {
+                ContractId = (await devices.FindAsync(deviceId, ct))?.ActiveContractId,
+                Id = c.Id, DeviceId = deviceId, Category = JsonNode.Parse(c.Payload)!["category"]!.GetValue<string>(), RequestedBy = c.RequestedBy, CreatedAt = now,
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        else if (type == "lost_mode_off" && await LostModes.OpenAsync(db, deviceId, null, ct) is { } open)
+        {
+            // Acceptance stops now. A Lost mode still waiting for approval or delivery is withdrawn instead of being sent and then ended.
+            await LostModes.EndAsync(db, lockPolicy.Audit, open.Mode, "console", now, ct);
+            if (open.Command is CommandState.AwaitingApproval or CommandState.Approved or CommandState.Queued
+                && await LockAsync(db, open.Mode.Id, ct) is { State: CommandState.AwaitingApproval or CommandState.Approved or CommandState.Queued } on)
+                await machine.MoveAsync(on, CommandState.Cancelled, "lost mode turned off before it reached the device", ct);
         }
         if (Catalogue.ApprovalsRequired(c.Sensitivity) > 0)
             await machine.MoveAsync(c, CommandState.AwaitingApproval, null, ct);
@@ -473,6 +508,8 @@ internal static class AgentCommandEndpoints
         await machine.MoveAsync(c, executed ? CommandState.Executed : CommandState.Failed, executed ? null : code, ct);
         if (executed && c.Type == "vendor_lock")
             await VendorLocks.OnAgentEventAsync(db, audit, c.DeviceId, "vendor_lock_applied", c.Id, null, c.ExecutedAt.Value, ct);
+        if (executed && c.Type == "lost_mode_on")
+            await db.Set<LostMode>().Where(m => m.Id == c.Id).ExecuteUpdateAsync(u => u.SetProperty(m => m.AppliedAt, c.ExecutedAt), ct);
         if (executed && c.Type == "vendor_unlock")
             await VendorLocks.EndAsync(db, audit, JsonNode.Parse(c.Payload)!["lock_id"]!.GetValue<Guid>(), "online_unlock", c.ExecutedAt.Value, ct);
         await tx.CommitAsync(ct);

@@ -314,8 +314,13 @@ internal static class VendorLockEndpoints
 }
 
 /// <summary>Scoped helper so the command endpoints can run the lock checks without threading five more dependencies.</summary>
-internal sealed class LockPolicy(RdcDbContext db, ITenants tenants, TenantContext tenant, TimeProvider clock)
+internal sealed class LockPolicy(RdcDbContext db, ITenants tenants, TenantContext tenant, IAuditLog audit, TimeProvider clock)
 {
+    public IAuditLog Audit => audit;
+
+    internal async Task<(string Code, string Detail)?> CheckLostModeAsync(Command c, DeviceRef d, ContractTerms? terms, CancellationToken ct) =>
+        await LostModes.CheckAsync(db, c, d, terms, await TenantAsync(ct), ct);
+
     public Task<TenantInfo?> TenantAsync(CancellationToken ct) => tenants.GetAsync(tenant.Required, ct);
 
     internal async Task<(string Code, string Detail)?> CheckAsync(Command c, DeviceRef d, ContractTerms terms, CancellationToken ct) =>

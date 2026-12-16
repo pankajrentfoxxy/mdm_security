@@ -1,5 +1,11 @@
 <Project>
+  <PropertyGroup>
+    <!-- Versions below also override transitive packages, so a patched version can be forced without a direct reference. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <ItemGroup>
+    <!-- Transitive via Microsoft.IdentityModel.Tokens; CVE-2026-128145 is fixed in 10.0.16. Remove once IdentityModel references it. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />

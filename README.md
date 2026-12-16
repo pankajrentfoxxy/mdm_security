@@ -3,7 +3,7 @@
 Multi-tenant, Windows-first protection for **vendor-owned** laptops (rental and instalment fleets). It covers enrollment, heartbeat, inventory, signed commands (session lock, customer notices), tamper alerts and an append-only, hash-chained audit trail per vendor. RentFoxxy is tenant #1. Each vendor's data, signing keys and device certificate authority are isolated (ADR-0015, ADR-0016).
 
 Devisafe Everywhere is an asset-protection and IT-security tool. It is **not** a surveillance tool and **not** a debt-collection tool:
-- It collects no screenshots, keystrokes, files, browser data or location.
+- It collects no screenshots, keystrokes, files or browser data. Location is read only in Lost mode (laptop reported lost or stolen, two people, banner on the screen). The installed-software list is off unless the organisation switches it on (ADR-0025).
 - No lock or notice is ever triggered automatically by a payment or ERP event.
 - The agent is disclosed and runs only on devices the vendor owns.
 

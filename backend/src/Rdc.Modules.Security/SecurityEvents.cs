@@ -46,6 +46,7 @@ internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, Ti
             CreatedAt = clock.GetUtcNow(),
         };
         db.Set<SecurityEvent>().Add(e);
+        await AlertDeliveries.EnqueueAsync(db, e, ct);
         await db.SaveChangesAsync(ct);
         await ForwardAsync(erp, e, ct);
     }
@@ -66,6 +67,10 @@ internal sealed class SecurityEventService(RdcDbContext db, IErpOutbound erp, Ti
 
     public Task<int> CountOpenAsync(Guid? deviceId, CancellationToken ct = default) =>
         db.Set<SecurityEvent>().CountAsync(e => (deviceId == null || e.DeviceId == deviceId) && e.Status == AlertStatus.Open, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, int>> OpenCountsAsync(IReadOnlyCollection<Guid> deviceIds, CancellationToken ct = default) =>
+        await db.Set<SecurityEvent>().Where(e => e.DeviceId != null && deviceIds.Contains(e.DeviceId.Value) && e.Status == AlertStatus.Open)
+            .GroupBy(e => e.DeviceId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
 }
 
 internal static class SecurityEndpoints
@@ -136,13 +141,15 @@ internal static class SecurityEndpoints
             SignatureValid = signatureValid, AgentEventId = eventId, CreatedAt = now,
         };
         db.Set<SecurityEvent>().Add(recorded);
-        if (!signatureValid)
-            db.Set<SecurityEvent>().Add(new SecurityEvent
+        // An unsigned claim is not passed on as such; the mismatch it causes is.
+        var mismatch = signatureValid ? null : new SecurityEvent
             {
                 DeviceId = id.DeviceId, Type = SecurityEventType.SignatureMismatch, Severity = Severity.High, Source = EventSource.Backend,
                 Details = new JsonObject { ["reason"] = "agent_event_signature_invalid", ["agent_event_id"] = eventId.ToString() }.ToJsonString(),
                 SignatureValid = false, CreatedAt = now,
-            });
+            };
+        if (mismatch is not null) db.Set<SecurityEvent>().Add(mismatch);
+        await AlertDeliveries.EnqueueAsync(db, mismatch ?? recorded, ct);
         await db.SaveChangesAsync(ct);
         if (signatureValid) await SecurityEventService.ForwardAsync(erp, recorded, ct);
 

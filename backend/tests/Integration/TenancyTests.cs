@@ -39,8 +39,10 @@ public sealed class TenancyTests(RdcFixture fixture) : PipelineTestBase(fixture)
                 new CreatePolicyRequest("b-policy", "device", dev.Id, new PolicySettingsDto(420, null), "canary", "tenant b pilot cadence"), Json));
             var rcase = await Ok<RecoveryCaseDto>(await (await UserAsync(Role.Operations)).PostAsJsonAsync("/v1/recovery-cases",
                 new CreateRecoveryCaseRequest(dev.Id, detail.Assignment!.ContractId, "B-CASE-1", "device not returned at term end"), Json));
+            var channel = await Ok<AlertChannelCreatedDto>(await admin.PostAsJsonAsync("/v1/alert-channels",
+                new CreateAlertChannelRequest("email", "b desk", "desk@tenant-b.test", "low", "tenant b security desk"), Json));
             var users = await Ok<Page<UserDto>>(await admin.GetAsync("/v1/users"));
-            var ids = new List<Guid> { dev.Id, cmd.Id, tpl.Id, policy.Id, rcase.Id, detail.Assignment.ContractId, detail.Assignment.CustomerId };
+            var ids = new List<Guid> { dev.Id, cmd.Id, tpl.Id, policy.Id, rcase.Id, detail.Assignment.ContractId, detail.Assignment.CustomerId, channel.Channel.Id };
             ids.AddRange(users.Items.Select(u => u.Id));
             ids.AddRange(users.Items.SelectMany(u => u.Roles).Select(r => r.Id));
             return new OtherTenant(b, dev, ids.Distinct().ToList(), [detail.RentfoxxyAssetId, detail.SerialNumber]);

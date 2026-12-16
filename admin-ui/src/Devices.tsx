@@ -5,7 +5,7 @@ import {
   TextInput, Textarea, ThemeIcon, Title,
 } from '@mantine/core';
 import {
-  IconActivity, IconArrowLeft, IconCpu, IconDeviceLaptop, IconLock, IconPlus, IconRefresh, IconSearch, IconShieldCheck, IconTimeline,
+  IconActivity, IconApps, IconArrowLeft, IconCpu, IconDeviceLaptop, IconLock, IconMapPin, IconPlus, IconRefresh, IconSearch, IconShieldCheck, IconTimeline,
 } from '@tabler/icons-react';
 import { api, type Schemas } from './api/client';
 import { ErrorBox } from './ErrorBox';
@@ -13,6 +13,7 @@ import { HeartbeatTimeline } from './HeartbeatTimeline';
 import { RequestCommand, StateBadge, commandLabel } from './Commands';
 import { HardwareBaseline, Lifecycle, ProtectionChecklist, SeverityBadge, UpdateSettings } from './Protection';
 import { DeviceEscrow, DeviceLocks, RequestVendorLock } from './VendorLock';
+import { DeviceSoftware, ExportDevices, ImportDevices, LostModePanel } from './Tracking';
 import { alertTitle } from './alertText';
 import { navigate, useRoute } from './router';
 import { lifecycleLabel, termsFor } from './terms';
@@ -63,7 +64,7 @@ export function DeviceList({ me, canRegister, onOpen }: { me: Schemas['MeDto']; 
   return (
     <>
       <PageHeader title="Devices" description="Every laptop your organisation manages. Click one to see its health, protection and history."
-        actions={canRegister && <Button leftSection={<IconPlus size={16} />} onClick={() => setRegistering(true)}>Add a device</Button>} />
+        actions={<><ExportDevices />{canRegister && <><ImportDevices /><Button leftSection={<IconPlus size={16} />} onClick={() => setRegistering(true)}>Add a device</Button></>}</>} />
       <Stack>
         <Paper p="md">
           <Group align="flex-end" gap="md" wrap="wrap">
@@ -165,7 +166,7 @@ type Inventory = {
 
 const gb = (b?: number | null) => (b ? `${Math.round(b / 1e9)} GB` : '—');
 const yesNo = (v?: boolean | null) => (v === undefined || v === null ? 'Unknown' : v ? 'Yes' : 'No');
-const TABS = ['overview', 'security', 'lock', 'hardware', 'activity', 'lifecycle'] as const;
+const TABS = ['overview', 'security', 'lock', 'location', 'hardware', 'software', 'activity', 'lifecycle'] as const;
 
 export function DeviceDetail({ id, tab, me, perms, onBack }: { id: string; tab?: string; me: Schemas['MeDto']; perms: Set<string>; onBack: () => void }) {
   const t = termsFor(me);
@@ -213,7 +214,9 @@ export function DeviceDetail({ id, tab, me, perms, onBack }: { id: string; tab?:
           <Tabs.Tab value="overview" leftSection={<IconTimeline size={16} />}>Overview</Tabs.Tab>
           <Tabs.Tab value="security" leftSection={<IconShieldCheck size={16} />}>Security</Tabs.Tab>
           <Tabs.Tab value="lock" leftSection={<IconLock size={16} />}>Lock and recovery</Tabs.Tab>
+          <Tabs.Tab value="location" leftSection={<IconMapPin size={16} />}>Lost mode</Tabs.Tab>
           <Tabs.Tab value="hardware" leftSection={<IconCpu size={16} />}>Hardware</Tabs.Tab>
+          <Tabs.Tab value="software" leftSection={<IconApps size={16} />}>Software</Tabs.Tab>
           <Tabs.Tab value="activity" leftSection={<IconActivity size={16} />}>Activity</Tabs.Tab>
           <Tabs.Tab value="lifecycle" leftSection={<IconRefresh size={16} />}>Lifecycle</Tabs.Tab>
         </Tabs.List>
@@ -223,6 +226,8 @@ export function DeviceDetail({ id, tab, me, perms, onBack }: { id: string; tab?:
           <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg"><ProtectionChecklist device={d} /><DeviceEscrow device={d} perms={perms} /></SimpleGrid>
         </Tabs.Panel>
         <Tabs.Panel value="lock"><DeviceLocks device={d} perms={perms} /></Tabs.Panel>
+        <Tabs.Panel value="location"><LostModePanel device={d} perms={perms} /></Tabs.Panel>
+        <Tabs.Panel value="software"><DeviceSoftware id={id} /></Tabs.Panel>
         <Tabs.Panel value="hardware">
           <Stack gap="lg"><Hardware d={d} /><HardwareBaseline device={d} perms={perms} /></Stack>
         </Tabs.Panel>

@@ -111,6 +111,9 @@ internal static class Demo
                 DateTimeOffset.UtcNow.AddHours(-(i % 30) - 2), SafeMode: false));
     }
 
+    private static readonly SoftwareItem[] Software =
+        [new("7-Zip", "24.09", "Igor Pavlov"), new("Google Chrome", "131.0.6778.140", "Google LLC"), new("Microsoft 365 Apps", "16.0.18227.20162", "Microsoft Corporation"), new("Zoom Workplace", "6.2.11", "Zoom Communications, Inc.")];
+
     private static async Task HeartbeatLoopAsync(Demodevice d, CancellationToken stop)
     {
         var api = new RdcClient(d.Sim.Http);
@@ -124,9 +127,10 @@ internal static class Demo
             battery = Math.Clamp(battery + (onBattery ? -1 : 1), 15, 100);
             try
             {
-                await api.HeartbeatAsync(new HeartbeatPayload("1.3.0", "Windows 11 Pro", "10.0.26100.2605", (Environment.TickCount64 - started) / 1000 + 3600 * 5,
+                var hb = await api.HeartbeatAsync(new HeartbeatPayload("1.3.0", "Windows 11 Pro", "10.0.26100.2605", (Environment.TickCount64 - started) / 1000 + 3600 * 5,
                     onBattery ? PowerSource.Battery : PowerSource.Ac, battery, n % 3 == 0 ? NetworkType.Wired : NetworkType.Wifi, ServiceHealth.Healthy, null,
                     DateTimeOffset.UtcNow), stop);
+                if (hb.SoftwareInventory) await api.SoftwareAsync(new SoftwarePayload(Software), stop);
             }
             catch (Exception e) when (e is RdcApiException or HttpRequestException) { }
             catch (OperationCanceledException) { return; }
@@ -138,14 +142,31 @@ internal static class Demo
     private static async Task PollLoopAsync(Demodevice d, CancellationToken stop)
     {
         if (d.Silent) return;
+        LostModeState? lost = null;
+        var nextPosition = DateTimeOffset.MaxValue;
         var journal = new CommandJournal(Path.Combine(Directory.CreateTempSubdirectory("rdc-demo").FullName, "journal.json"), TimeProvider.System);
         var api = new RdcClient(d.Sim.Http);
         var processor = new CommandProcessor(api, new CommandValidator(d.Sim.SigningKeys, d.Sim.Id, d.Sim.CertThumbprint, journal, TimeProvider.System), journal, d.Sim.Id,
             data => d.Sim.Key.SignData(data, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence),
-            (c, _) => Task.FromResult(c.Type == "show_notice" ? ExecutionResult.Ok with { ShownAt = DateTimeOffset.UtcNow } : ExecutionResult.Ok), TimeProvider.System);
+            (c, _) =>
+            {
+                if (c.Type == "lost_mode_on") lost = LostModeState.From(c.Payload);
+                if (c.Type == "lost_mode_off") lost = null;
+                if (c.Type is "lost_mode_on" or "locate_now") nextPosition = DateTimeOffset.UtcNow.AddSeconds(3); // after the result has been accepted
+                return Task.FromResult(c.Type == "show_notice" ? ExecutionResult.Ok with { ShownAt = DateTimeOffset.UtcNow } : ExecutionResult.Ok);
+            }, TimeProvider.System);
         while (!stop.IsCancellationRequested)
         {
-            try { await processor.ProcessAsync(await api.PollCommandsAsync(25, stop), null, stop); }
+            try
+            {
+                await processor.ProcessAsync(await api.PollCommandsAsync(lost is null ? 25 : 5, stop), null, stop);
+                if (lost is { } l && DateTimeOffset.UtcNow >= nextPosition)
+                {
+                    nextPosition = DateTimeOffset.UtcNow.AddMinutes(15);
+                    var at = new Position(12.9716 + (Random.Shared.NextDouble() - 0.5) / 100, 77.5946 + (Random.Shared.NextDouble() - 0.5) / 100, 45); // made up: central Bengaluru
+                    if ((await LostModeReporter.RunAsync(l, _ => Task.FromResult(BannerState.Shown), _ => Task.FromResult(new PositionReading("ok", at)), api.LocationAsync, TimeProvider.System, stop)).Ended) lost = null;
+                }
+            }
             catch (OperationCanceledException) { return; }
             catch (Exception e) when (e is RdcApiException or HttpRequestException) { try { await Task.Delay(2000, stop); } catch (OperationCanceledException) { return; } }
         }

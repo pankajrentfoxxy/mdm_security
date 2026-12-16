@@ -11,6 +11,9 @@ The one plan to follow before documentation and legal. It says which laptop does
 5. **One Windows USB installer** and the local administrator password of every laptop. This is the way back if a lock or wipe goes wrong.
 6. **A list:** asset ID, serial, model, Windows build, TPM, group. Register them with *Devices → Import* (tests the import too).
 7. The test tenant is on the **Recover** plan.
+8. **A laptop that already has the agent** keeps its enrollment. Upgrade it in admin PowerShell, without a token:
+   `msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://devisafe.devicesure.in:8443/ /qn /l*v devisafe-upgrade.log` (add `LOCKPROVIDER=1` if it was
+   installed with it). The device page then shows agent 0.1.0. An older agent refuses Lost mode and wipe.
 
 ## Groups
 Spread Dell, HP and Lenovo over every group.

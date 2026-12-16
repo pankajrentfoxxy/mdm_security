@@ -357,8 +357,10 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
   const qc = useQueryClient();
   const queue = useQuery({ queryKey: ['qc-queue'], refetchInterval: 15_000, queryFn: async () => (await api.GET('/v1/qc/queue')).data! });
   const devices = useQuery({
-    queryKey: ['devices', 'in_stock'],
-    queryFn: async () => (await api.GET('/v1/devices', { params: { query: { lifecycle_state: 'in_stock', limit: 200 } } })).data!,
+    queryKey: ['devices', 'awaiting-enrollment'],
+    // New, reset for another use, or a token was made but not used (lost or expired).
+    queryFn: async () => (await Promise.all(['in_stock', 'reimaging', 'provisioning'].map(async (s) =>
+      (await api.GET('/v1/devices', { params: { query: { lifecycle_state: s, limit: 200 } } })).data!.items))).flat().filter((d) => !d.enrolled),
   });
   const [token, setToken] = useState<Schemas['EnrollmentTokenDto'] | null>(null);
   const [signing, setSigning] = useState<Schemas['QcQueueItemDto'] | null>(null);
@@ -383,7 +385,7 @@ export function QcScreen({ canCreateToken }: { canCreateToken: boolean }) {
         <Paper p="lg">
           <Title order={5} mb="xs">Start provisioning</Title>
           <Group align="flex-end">
-            <Select searchable placeholder="Registered device (in stock)" w={360} data={devices.data?.items.map((d) => ({ value: d.id, label: `${d.rentfoxxy_asset_id} · ${d.serial_number}` })) ?? []}
+            <Select searchable placeholder="New or reset device" w={360} data={devices.data?.map((d) => ({ value: d.id, label: `${d.rentfoxxy_asset_id} · ${d.serial_number}` })) ?? []}
               onChange={(id) => id && createToken.mutate(id)} disabled={createToken.isPending} label="Generate an enrollment token for" />
           </Group>
           {createToken.error && <ErrorBox error={createToken.error} />}

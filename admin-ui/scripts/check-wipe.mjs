@@ -144,6 +144,21 @@ await shot(tech, 'wipe-verify');
 await tech.getByRole('button', { name: 'Confirm it is erased' }).click();
 await tech.getByText('Erased, verified').waitFor();
 await shot(tech, 'wipe-verified');
+
+// Start again: return, reset, and a new token for the same laptop.
+await op.goto(`${base}/lifecycle`);
+for (const name of ['Record return', 'Start reimage']) {
+  await op.getByRole('button', { name }).click();
+  await op.getByRole('dialog').getByRole('textbox').fill('Setting it up again (local check)');
+  await op.getByRole('dialog').getByRole('button').last().click();
+  await op.getByRole('dialog').waitFor({ state: 'hidden' });
+}
+for (let i = 0; i < 2; i++) { // the second time: the first token was lost
+  await tech.goto(`${UI}/enrollment`);
+  await tech.getByRole('combobox', { name: /Generate an enrollment token/ }).fill(asset);
+  await tech.getByRole('option', { name: new RegExp(asset) }).click();
+  await tech.getByText('Enrollment token (shown once').waitFor();
+}
 await browser.close();
 assert.deepEqual(problems, []);
 console.log('all checks passed');

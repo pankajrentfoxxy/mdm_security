@@ -13,4 +13,4 @@ The PRD lifecycle is REQUESTED → POLICY_CHECKED → AWAITING_APPROVAL → APPR
 - Success is shown only after the agent's signed result (EXECUTED); DELIVERED is the signed receipt.
 
 ## Consequences
-- The wipe family (P1) will reuse the same machine with `sensitivity = destructive` and two-approver rules; no wipe type exists in the MVP (architecture test `No_wipe_capability_exists_in_the_mvp`).
+- The wipe family (P1) will reuse the same machine with `sensitivity = destructive` and two-approver rules; no wipe type exists in the MVP (architecture test `No_wipe_capability_exists_in_the_mvp`). Superseded by ADR-0026: the wipe types use this machine with two approvers.

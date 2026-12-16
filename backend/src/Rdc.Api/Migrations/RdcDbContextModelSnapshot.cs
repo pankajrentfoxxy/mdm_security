@@ -657,6 +657,78 @@ namespace Rdc.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Commands.Wipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ContractId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("contract_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid>("EnrollmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enrollment_id");
+
+                    b.Property<string>("EvidenceRef")
+                        .HasColumnType("text")
+                        .HasColumnName("evidence_ref");
+
+                    b.Property<string>("LegalReference")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("legal_reference");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("SafeguardOverride")
+                        .HasColumnType("text")
+                        .HasColumnName("safeguard_override");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("VerificationMethod")
+                        .HasColumnType("text")
+                        .HasColumnName("verification_method");
+
+                    b.Property<DateTimeOffset?>("VerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("verified_at");
+
+                    b.Property<Guid?>("VerifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("verified_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wipes");
+
+                    b.HasIndex("TenantId", "Id")
+                        .HasDatabaseName("ix_wipes_tenant_id_id");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId", "CreatedAt" }, "ix_wipes_device_id_created_at")
+                        .HasDatabaseName("ix_wipes_device_id_created_at");
+
+                    b.ToTable("wipes", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_wipes_legal_reference", "char_length(btrim(legal_reference)) >= 5");
+
+                            t.HasCheckConstraint("ck_wipes_verifier_not_requester", "verified_by IS NULL OR verified_by <> requested_by");
+                        });
+                });
+
             modelBuilder.Entity("Rdc.Modules.Devices.AgentRelease", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2953,6 +3025,17 @@ namespace Rdc.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_vendor_locks_commands_tenant_id_id");
+                });
+
+            modelBuilder.Entity("Rdc.Modules.Commands.Wipe", b =>
+                {
+                    b.HasOne("Rdc.Modules.Commands.Command", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "Id")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_wipes_commands_tenant_id_id");
                 });
 
             modelBuilder.Entity("Rdc.Modules.Devices.Assignment", b =>

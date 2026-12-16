@@ -15,6 +15,8 @@ Codes never change meaning; new codes may be added.
 | `unlock_key_missing` | failed | Vendor Lock or deadline: the device has no offline unlock key yet (enrolled before M3); it fetches one at the next certificate renewal. |
 | `lost_mode_not_active` | failed | `locate_now`: Lost mode is not on, on this device. |
 | `location_unavailable` | failed | `locate_now`: no position could be read. `detail` says why: `windows_location_off`, `no_fix` or `banner_not_shown`. |
+| `wrong_device` | failed | Wipe: the serial number in the order is not this laptop's. Nothing was erased. |
+| `wipe_not_supported` | failed | Wipe: Windows refused or has no remote wipe (e.g. Home edition), or the agent is not the installed service. `detail` says which. |
 | `internal_error` | failed | Unexpected error on the device. `detail` names the exception type only. |
 
 ## From the backend
@@ -29,6 +31,9 @@ Codes never change meaning; new codes may be added.
 | `device_not_on_rental` / `contract_not_active` | rejected | Policy check: lock applies only to a dispatched device on an active contract. |
 | `plan_does_not_include_recover` / `location_not_enabled` / `not_disclosed` | rejected | Policy check: Lost mode needs the Recover plan, the organisation's location setting, and a contract that discloses management. |
 | `lost_mode_already_open` / `lost_mode_not_active` | rejected | Policy check: one Lost mode at a time; `locate_now` and `lost_mode_off` need one. |
+| `wipe_not_enabled` | rejected | Policy check: the laptop's serial number is not in the server's `Wipe:AllowedSerials` (ADR-0026). |
+| `wipe_already_open` / `not_in_warehouse` / `lost_mode_first` | rejected | Policy check for a wipe: one at a time; returned laptops only for `wipe_return_sanitisation`; 72 hours of Lost mode before `wipe_stolen`. |
+| `device_changed_hands` | rejected / cancelled | Wipe: the device was returned, dispatched or enrolled again since the request. All wipe checks run again at delivery and then end as `cancelled`. |
 | `lock_not_allowed` | rejected | Policy check: the customer or contract consent flag does not allow lock (default deny, D4). |
 | `lock_disabled_by_policy` | rejected | Policy check: a published policy disables lock for this device or customer. |
 | `business_critical_ack_required` | rejected | Policy check: business-critical device without the requester's acknowledgement. |

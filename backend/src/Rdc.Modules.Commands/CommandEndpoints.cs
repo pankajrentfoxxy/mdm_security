@@ -49,6 +49,7 @@ internal static class CommandEndpoints
     {
         var d = await devices.FindAsync(c.DeviceId, ct);
         if (d is null) return ("device_not_found", "Unknown device.");
+        if (Wipes.IsType(c.Type)) return await lockPolicy.CheckWipeAsync(c, d, d.ActiveContractId is { } wk ? await customers.GetContractAsync(wk, ct) : null, ct);
         if (d.CurrentEnrollmentId is null) return ("device_not_enrolled", "The device has no active enrollment.");
         if (d.LifecycleState is "decommissioned" or "returned" or "reimaging") return ("device_not_active", $"Device is {d.LifecycleState}.");
         if (LostModes.IsType(c.Type))
@@ -120,7 +121,6 @@ internal static class CommandEndpoints
         CancellationToken ct)
     {
         var type = req.Type?.Trim() ?? "";
-        if (Catalogue.IsWipe(type)) return Problems.Of(501, "not_supported", "Wipe is not part of the MVP.");
         if (!Catalogue.Types.TryGetValue(type, out var spec)) return Problems.Of(400, "unknown_command_type", $"Known types: {string.Join(", ", Catalogue.Types.Keys)}.");
         if (string.IsNullOrWhiteSpace(req.Reason) || req.Reason.Trim().Length < 10) return Problems.Of(400, "reason_required", "Give a reason of at least 10 characters.");
         Guid? templateId = null;
@@ -140,7 +140,7 @@ internal static class CommandEndpoints
             if (req.Payload is not { Count: 1 } p || p["category"] is not JsonValue v || !v.TryGetValue<string>(out var category) || category is not ("lost" or "stolen"))
                 return Problems.Of(400, "invalid_payload", "lost_mode_on takes exactly {\"category\": \"lost\" | \"stolen\"}.");
         }
-        else if (req.Payload is { Count: > 0 }) return Problems.Of(400, "invalid_payload", $"{type} takes no payload.");
+        else if (!Wipes.IsType(type) && req.Payload is { Count: > 0 }) return Problems.Of(400, "invalid_payload", $"{type} takes no payload.");
         var expiresIn = req.ExpiresInSeconds is { } secs ? TimeSpan.FromSeconds(secs) : spec.DefaultExpiry;
         if (expiresIn < TimeSpan.FromMinutes(5) || expiresIn > spec.MaxExpiry)
             return Problems.Of(400, "invalid_expiry", $"expires_in_seconds must be 300–{(int)spec.MaxExpiry.TotalSeconds}.");
@@ -149,6 +149,8 @@ internal static class CommandEndpoints
         if (!Rbac.Allows(actor.Roles, spec.RequestPermission)) return Problems.Of(403, "forbidden", $"Your role cannot request {type}.");
         var device = await devices.FindAsync(id, ct);
         if (device is null) return Problems.Of(404, "device_not_found");
+
+        if (Wipes.IsType(type) && Wipes.PayloadError(type, req, device.AssetId) is { } wrong) return Problems.Of(400, wrong.Code, wrong.Detail);
 
         RenderedNotice? notice = null;
         var sensitivity = spec.Sensitivity;
@@ -182,12 +184,25 @@ internal static class CommandEndpoints
             payload = LostModes.Payload(commandId.Value, req.Payload!["category"]!.GetValue<string>(), vendor?.DisplayName ?? "its owner",
                 terms?.SupportContact ?? vendor?.SupportContact).ToJsonString();
         }
+        else if (Wipes.IsType(type))
+        {
+            commandId = Guid.CreateVersion7();
+            var terms = device.ActiveContractId is { } k ? await customers.GetContractAsync(k, ct) : null;
+            var vendor = await lockPolicy.TenantAsync(ct);
+            payload = Wipes.Payload(commandId.Value, type, device, vendor?.DisplayName ?? "Its owner", terms?.SupportContact ?? vendor?.SupportContact).ToJsonString();
+        }
         else if (LostModes.IsType(type)) // lost_mode_off, locate_now: the server names the Lost mode concerned
             payload = new JsonObject { ["lost_mode_id"] = (await LostModes.OpenAsync(db, id, null, ct))?.Mode.Id.ToString() }.ToJsonString();
         else if (type is "vendor_unlock" or "set_checkin_deadline") payload = req.Payload!.ToJsonString();
         return await CreateAsync(db, actor, machine, devices, customers, policies, notices, outbox, lockPolicy, clock, ct, id, type, req.Reason.Trim(), sensitivity,
             expiresIn, req.BusinessCriticalAcknowledged, notice, payload, commandId,
-            type == "vendor_lock" ? req.Payload!["evidence_ref"]?.GetValue<string>() : null);
+            type == "vendor_lock" ? req.Payload!["evidence_ref"]?.GetValue<string>() : null,
+            Wipes.IsType(type) ? new Wipe
+            {
+                Id = commandId!.Value, DeviceId = id, ContractId = device.ActiveContractId, EnrollmentId = device.CurrentEnrollmentId ?? Guid.Empty,
+                LegalReference = req.Payload!["legal_reference"]!.GetValue<string>().Trim(),
+                SafeguardOverride = req.Payload["safeguard_override"]?.GetValue<string>().Trim(),
+            } : null);
     }
 
     private static (string Code, string Detail)? LockPayloadError(string type, CreateCommandRequest req)
@@ -227,7 +242,7 @@ internal static class CommandEndpoints
     private static async Task<IResult> CreateAsync(RdcDbContext db, ActorContext actor, CommandMachine machine, IDeviceRegistry devices,
         ICustomerDirectory customers, IPolicyQuery policies, INotices notices, IOutbox outbox, LockPolicy lockPolicy, TimeProvider clock, CancellationToken ct,
         Guid deviceId, string type, string reason, Sensitivity sensitivity, TimeSpan expiresIn, bool businessCriticalAck, RenderedNotice? notice,
-        string? payload = null, Guid? commandId = null, string? evidenceRef = null)
+        string? payload = null, Guid? commandId = null, string? evidenceRef = null, Wipe? wipe = null)
     {
         var now = clock.GetUtcNow();
         var c = new Command
@@ -241,6 +256,12 @@ internal static class CommandEndpoints
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await machine.StartAsync(c, ct);
         if (notice is not null) await notices.RecordAsync(c.Id, notice, ct);
+        if (wipe is not null) // the legal record is kept also when the request is refused
+        {
+            (wipe.RequestedBy, wipe.CreatedAt) = (c.RequestedBy, now);
+            db.Set<Wipe>().Add(wipe);
+            await db.SaveChangesAsync(ct);
+        }
         if (await PolicyCheckAsync(c, devices, customers, policies, notices, lockPolicy, ct) is { } denied)
         {
             await machine.RejectAsync(c, denied.Code, denied.Detail, ct);
@@ -276,6 +297,10 @@ internal static class CommandEndpoints
             if (open.Command is CommandState.AwaitingApproval or CommandState.Approved or CommandState.Queued
                 && await LockAsync(db, open.Mode.Id, ct) is { State: CommandState.AwaitingApproval or CommandState.Approved or CommandState.Queued } on)
                 await machine.MoveAsync(on, CommandState.Cancelled, "lost mode turned off before it reached the device", ct);
+            // The laptop was found: an erase that has not left yet must not catch up with it.
+            foreach (var w in await db.Set<Command>().Where(x => x.DeviceId == deviceId && x.Type == Wipes.Stolen).Select(x => x.Id).ToListAsync(ct))
+                if (await LockAsync(db, w, ct) is { State: CommandState.AwaitingApproval or CommandState.Approved or CommandState.Queued } erase)
+                    await machine.MoveAsync(erase, CommandState.Cancelled, "lost mode was turned off", ct);
         }
         if (Catalogue.ApprovalsRequired(c.Sensitivity) > 0)
             await machine.MoveAsync(c, CommandState.AwaitingApproval, null, ct);
@@ -322,7 +347,8 @@ internal static class CommandEndpoints
             transitions.Select(t => new CommandTransitionDto(S(t.FromState), S(t.ToState)!, Snake.ToSnake(t.ActorType.ToString()), t.ActorId, t.Reason, t.At)).ToList(),
             (await approvals.ListAsync(id, ct)).Select(a => new ApprovalDto(a.ApproverId, a.Approved ? "approved" : "rejected", a.Comment, a.StepUpAuthAt, a.DecidedAt)).ToList(),
             c.Receipt is null ? null : JsonNode.Parse(c.Receipt)!.AsObject(), c.Result is null ? null : JsonNode.Parse(c.Result)!.AsObject(),
-            await notices.GetAsync(id, ct) is { } n ? new NoticeDto(n.TemplateId, n.TemplateVersion, n.Category, n.RenderedText, n.SupportContact, n.ShownAt, n.DismissedAt) : null));
+            await notices.GetAsync(id, ct) is { } n ? new NoticeDto(n.TemplateId, n.TemplateVersion, n.Category, n.RenderedText, n.SupportContact, n.ShownAt, n.DismissedAt) : null,
+            await db.Set<Wipe>().AsNoTracking().FirstOrDefaultAsync(w => w.Id == id, ct) is { } wipe ? Wipes.Dto(wipe, c, d) : null));
     }
 
     private static Task<Command?> LockAsync(RdcDbContext db, Guid id, CancellationToken ct) =>
@@ -341,6 +367,8 @@ internal static class CommandEndpoints
         if (c.RequestedBy == actor.UserId) return Problems.Of(403, "self_approval", "The requester of a command cannot approve it.");
         if (c.State != CommandState.AwaitingApproval) return Problems.Of(409, "not_awaiting_approval", $"Command is {Snake.ToSnake(c.State.ToString())}.");
         if (c.ExpiresAt <= clock.GetUtcNow()) return Problems.Of(409, "command_expired");
+        if (Wipes.IsType(c.Type) && req.Decision == "approved" && req.ConfirmAssetId?.Trim() != (await devices.FindAsync(c.DeviceId, ct))?.AssetId)
+            return Problems.Of(400, "asset_id_mismatch", "Type the asset ID of this device to approve erasing it.");
         try
         {
             if (!await approvals.TryRecordAsync(id, actor.UserId!.Value, req.Decision == "approved", req.Comment?.Trim(), actor.AuthTime ?? clock.GetUtcNow(), ct))
@@ -443,7 +471,7 @@ internal static class AgentCommandEndpoints
         db.Set<Command>().FromSql($"SELECT * FROM commands WHERE id = {id} AND device_id = {deviceId} FOR UPDATE").FirstOrDefaultAsync(ct);
 
     private static async Task<IResult> Receipt(Guid id, HttpRequest request, DeviceContext device, RdcDbContext db, CommandMachine machine,
-        ISecurityEvents security, TimeProvider clock, CancellationToken ct)
+        ISecurityEvents security, IDeviceRegistry devices, ICustomerDirectory customers, LockPolicy policy, TimeProvider clock, CancellationToken ct)
     {
         var (body, error) = await ReadSignedAsync(id, request, SchemaGate.CommandReceipt, device, security, ct);
         if (error is not null) return error;
@@ -453,6 +481,18 @@ internal static class AgentCommandEndpoints
         switch (c.State)
         {
             case CommandState.Queued when c.ExpiresAt > clock.GetUtcNow():
+                // A wipe can wait weeks for an offline laptop. This is the last moment it can be stopped, so everything is checked again.
+                if (Wipes.IsType(c.Type))
+                {
+                    var d = (await devices.FindAsync(c.DeviceId, ct))!;
+                    if (await policy.CheckWipeAsync(c, d, d.ActiveContractId is { } k ? await customers.GetContractAsync(k, ct) : null, ct) is { } denied)
+                    {
+                        (c.ResultCode, c.ResultDetail) = denied;
+                        await machine.MoveAsync(c, CommandState.Cancelled, $"At delivery: {denied.Code}: {denied.Detail}", ct);
+                        await tx.CommitAsync(ct);
+                        return Problems.Of(409, "command_not_deliverable", "Command is cancelled; do not execute.");
+                    }
+                }
                 c.DeliveredAt = clock.GetUtcNow();
                 c.Receipt = body.GetRawText();
                 await machine.MoveAsync(c, CommandState.Delivered, null, ct);

@@ -40,7 +40,11 @@ internal static class Demo
         ("C-1006", "Tarang Fintech Pvt Ltd", "itops@tarang.example"),
     ];
 
-    private sealed record Demodevice(SimDevice Sim, string Asset, Model Model, string Serial, bool Silent);
+    private sealed record Demodevice(SimDevice Sim, string Asset, Model Model, string Serial, bool Silent)
+    {
+        /// <summary>Set by a wipe order: the pretend laptop stops talking, as an erased one would.</summary>
+        public bool Erased { get; set; }
+    }
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -122,7 +126,7 @@ internal static class Demo
         try { await Task.Delay(TimeSpan.FromSeconds(Random.Shared.NextDouble() * 20), stop); } catch (OperationCanceledException) { return; }
         for (var n = 0; !stop.IsCancellationRequested; n++)
         {
-            if (d.Silent && n >= 1) return; // these stop after the first report: "missed reports" after 30 minutes
+            if (d.Erased || (d.Silent && n >= 1)) return; // these stop after the first report: "missed reports" after 30 minutes
             var onBattery = n % 20 > 12;
             battery = Math.Clamp(battery + (onBattery ? -1 : 1), 15, 100);
             try
@@ -152,10 +156,11 @@ internal static class Demo
             {
                 if (c.Type == "lost_mode_on") lost = LostModeState.From(c.Payload);
                 if (c.Type == "lost_mode_off") lost = null;
+                if (WipeRunner.IsType(c.Type)) d.Erased = true;
                 if (c.Type is "lost_mode_on" or "locate_now") nextPosition = DateTimeOffset.UtcNow.AddSeconds(3); // after the result has been accepted
                 return Task.FromResult(c.Type == "show_notice" ? ExecutionResult.Ok with { ShownAt = DateTimeOffset.UtcNow } : ExecutionResult.Ok);
             }, TimeProvider.System);
-        while (!stop.IsCancellationRequested)
+        while (!stop.IsCancellationRequested && !d.Erased)
         {
             try
             {
@@ -217,7 +222,7 @@ internal static class Demo
     /// <summary>Gives the dev test users everyday roles so the console shows real pages (audited role grants, as a person would do).</summary>
     private static async Task GrantDemoRolesAsync(Options opt, HttpClient admin)
     {
-        (string Sub, string[] Roles)[] wanted = [("dev-operator", ["operations", "security_admin", "finance"]), ("dev-itsupport", ["technician", "security_approver"])];
+        (string Sub, string[] Roles)[] wanted = [("dev-operator", ["operations", "security_admin", "finance"]), ("dev-itsupport", ["technician", "security_approver"]), ("dev-approver", ["security_approver"])];
         foreach (var (sub, _) in wanted) { using var c = await ClientAsync(opt, sub); await c.GetAsync("v1/me"); } // first sign-in creates the user
         var users = (await admin.GetFromJsonAsync<JsonElement>("v1/users")).GetProperty("items").EnumerateArray().ToList();
         foreach (var (sub, roles) in wanted)

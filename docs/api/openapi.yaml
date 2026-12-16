@@ -2866,6 +2866,88 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipes':
+    get:
+      tags:
+        - Remote wipe
+      summary: 'Remote wipes of a device, newest first. started is not proof: only verified is.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WipeDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipes/{wipeId}/verify':
+    post:
+      tags:
+        - Remote wipe
+      summary: Record independent evidence that the laptop was erased. Not by the requester.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: wipeId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyWipeRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipeDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Forbidden
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/notice-templates:
     get:
       tags:
@@ -4098,6 +4180,10 @@ components:
           type:
             - 'null'
             - string
+        confirm_asset_id:
+          type:
+            - 'null'
+            - string
     AssignDeviceRequest:
       required:
         - contract_id
@@ -4402,6 +4488,10 @@ components:
           oneOf:
             - type: 'null'
             - $ref: '#/components/schemas/NoticeDto'
+        wipe:
+          oneOf:
+            - type: 'null'
+            - $ref: '#/components/schemas/WipeDto'
     CommandDto:
       required:
         - id
@@ -7385,6 +7475,16 @@ components:
           type: boolean
         note:
           type: string
+    VerifyWipeRequest:
+      required:
+        - method
+        - evidence_ref
+      type: object
+      properties:
+        method:
+          type: string
+        evidence_ref:
+          type: string
     WipeCertificateDto:
       required:
         - certificate
@@ -7392,6 +7492,73 @@ components:
       properties:
         certificate:
           $ref: '#/components/schemas/JsonObject'
+    WipeDto:
+      required:
+        - id
+        - purpose
+        - state
+        - command_state
+        - reason
+        - legal_reference
+        - safeguard_override
+        - requested_by
+        - created_at
+        - started_at
+        - still_reporting
+        - verified_at
+        - verified_by
+        - verification_method
+        - evidence_ref
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        purpose:
+          type: string
+        state:
+          type: string
+        command_state:
+          type: string
+        reason:
+          type: string
+        legal_reference:
+          type: string
+        safeguard_override:
+          type:
+            - 'null'
+            - string
+        requested_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        started_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        still_reporting:
+          type: boolean
+        verified_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        verified_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        verification_method:
+          type:
+            - 'null'
+            - string
+        evidence_ref:
+          type:
+            - 'null'
+            - string
 tags:
   - name: Identity
   - name: Platform
@@ -7409,6 +7576,7 @@ tags:
   - name: Policies
   - name: Vendor Lock
   - name: Lost mode
+  - name: Remote wipe
   - name: Notices
   - name: ERP (CRM-facing)
   - name: ERP sync

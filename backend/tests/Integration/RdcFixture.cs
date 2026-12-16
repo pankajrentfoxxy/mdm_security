@@ -95,6 +95,7 @@ public sealed class RdcFixture : IAsyncLifetime
             w.UseSetting("Erp:InboundSecrets:0", ErpInboundSecret);
             w.UseSetting("Erp:OutboundSecret", ErpOutboundSecret);
             w.UseSetting("Erp:CrmBaseUrl", CrmBaseUrl);
+            w.UseSetting("Wipe:AllowedSerials", "*"); // the allow-list itself is tested with its own host
             w.UseSetting("Smtp:From", "alerts@devisafe.test");
             w.UseSetting("Smtp:PickupDirectory", MailDirectory);
             w.ConfigureServices(s =>

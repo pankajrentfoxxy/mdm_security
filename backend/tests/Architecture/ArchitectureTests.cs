@@ -81,14 +81,15 @@ public partial class ArchitectureTests
         Assert.DoesNotMatch(EfMutation, "db.Set<AuditEvent>().Add(e);");
     }
 
+    /// <summary>ADR-0026: one place on the laptop can start a Windows reset, and the simulator and dev tools are not it.</summary>
     [Fact]
-    public void No_wipe_capability_exists_in_the_mvp()
+    public void Only_one_file_can_erase_a_laptop()
     {
         var root = RepoRoot();
-        var hits = Directory.EnumerateFiles(Path.Combine(root, "backend", "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Where(f => WipeRoute().IsMatch(File.ReadAllText(f))).ToList();
-        Assert.Empty(hits);
+        var hits = new[] { "agent", "backend", "simulator" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(root, d), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.EndsWith("ArchitectureTests.cs", StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(f).Contains("MDM_RemoteWipe", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+        Assert.Equal(["WindowsReset.cs"], hits);
     }
 
     /// <summary>M1 (ADR-0015): nothing may switch the tenant filter off. The operator's cross-tenant reads go through audited SQL functions.</summary>
@@ -121,9 +122,6 @@ public partial class ArchitectureTests
                 f => Assert.Contains(f.Properties, p => p.Name == "TenantId"));
         }
     }
-
-    [GeneratedRegex(@"Map(Post|Put|Get|Delete)\(""[^""]*wipe", RegexOptions.IgnoreCase)]
-    private static partial Regex WipeRoute();
 
     private static string RepoRoot()
     {

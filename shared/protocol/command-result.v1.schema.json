@@ -43,6 +43,8 @@
         "unlock_key_missing",
         "lost_mode_not_active",
         "location_unavailable",
+        "wrong_device",
+        "wipe_not_supported",
         "internal_error"
       ]
     },

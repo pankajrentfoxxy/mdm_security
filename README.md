@@ -15,6 +15,7 @@ See `docs/privacy/data-inventory.md`.
 |---|---|
 | Lock | A normal Windows session lock. Anyone with the password can sign back in. A stronger vendor lock is planned for M3. |
 | Offline devices | They cannot be reached. Commands wait until the device connects, then expire. |
+| Remote wipe | Built, needs two approvers, and limited to the serial numbers listed on the server. Not yet proven on a real laptop (ADR-0026). "Started" is never shown as "erased". |
 | OS reinstall or disk swap | Removes the agent. Firmware-level persistence is not used. |
 | Defender, BitLocker, Secure Boot | Never weakened or turned off by the agent. |
 

@@ -18,6 +18,7 @@ public sealed class CommandsModule : IModule
         AgentCommandEndpoints.Map(app);
         VendorLockEndpoints.Map(app);
         LostModeEndpoints.Map(app);
+        WipeEndpoints.Map(app);
     }
 }
 

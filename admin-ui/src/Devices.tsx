@@ -13,6 +13,7 @@ import { HeartbeatTimeline } from './HeartbeatTimeline';
 import { RequestCommand, StateBadge, commandLabel } from './Commands';
 import { HardwareBaseline, Lifecycle, ProtectionChecklist, SeverityBadge, UpdateSettings } from './Protection';
 import { DeviceEscrow, DeviceLocks, RequestVendorLock } from './VendorLock';
+import { WipePanel } from './Wipe';
 import { DeviceSoftware, ExportDevices, ImportDevices, LostModePanel } from './Tracking';
 import { alertTitle } from './alertText';
 import { navigate, useRoute } from './router';
@@ -225,7 +226,7 @@ export function DeviceDetail({ id, tab, me, perms, onBack }: { id: string; tab?:
         <Tabs.Panel value="security">
           <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg"><ProtectionChecklist device={d} /><DeviceEscrow device={d} perms={perms} /></SimpleGrid>
         </Tabs.Panel>
-        <Tabs.Panel value="lock"><DeviceLocks device={d} perms={perms} /></Tabs.Panel>
+        <Tabs.Panel value="lock"><Stack gap="lg"><DeviceLocks device={d} perms={perms} /><WipePanel device={d} perms={perms} meId={me.id} /></Stack></Tabs.Panel>
         <Tabs.Panel value="location"><LostModePanel device={d} perms={perms} /></Tabs.Panel>
         <Tabs.Panel value="software"><DeviceSoftware id={id} /></Tabs.Panel>
         <Tabs.Panel value="hardware">

@@ -36,7 +36,7 @@ Write the time of each step; screenshots of the console help. "Expected" is what
 | 9 | Update and rollback | Follow `update-rollback-test.md` (needs three builds; we prepare them) | — |
 | 10 | Uninstall: *Settings → Apps → Devisafe Everywhere Agent → Uninstall* | The agent is removed; the device stops reporting and the alert "Agent was uninstalled" appears | Re-install with a new token if needed |
 
-Not in this phase: Vendor Lock on the lock screen (M3-HW, separate 17-step script), Lost mode and wipe (M5).
+Vendor Lock, Lost mode, updates and remote wipe: see the full plan in `test-lab.md`.
 
 ## 4. Report back
 Send the times, what you saw for each row, any differences, and `devisafe-install.log` if the install failed. Mask the serial number in

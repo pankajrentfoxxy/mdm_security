@@ -33,7 +33,7 @@ internal static class CommandsRegistration
     }
 }
 
-/// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused; wipe is never available (ADR-0006).</summary>
+/// <summary>The MVP command catalogue (spec "Command catalogue"). Anything else is refused.</summary>
 internal sealed record CommandSpec(string Type, Sensitivity Sensitivity, Permission RequestPermission, TimeSpan DefaultExpiry,
     TimeSpan MaxExpiry);
 
@@ -60,11 +60,13 @@ internal static class Catalogue
         new CommandSpec("lost_mode_on", Sensitivity.Sensitive, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
         new CommandSpec("lost_mode_off", Sensitivity.Standard, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
         new CommandSpec("locate_now", Sensitivity.Standard, Permission.CommandRequestSensitive, Day, Day),
+        // ADR-0026. Irreversible: two Security Approvers other than the requester. One type per legal purpose.
+        new CommandSpec(Wipes.Return, Sensitivity.Destructive, Permission.CommandRequestSensitive, 7 * Day, 7 * Day),
+        new CommandSpec(Wipes.Stolen, Sensitivity.Destructive, Permission.CommandRequestSensitive, 30 * Day, 30 * Day),
+        new CommandSpec(Wipes.CustomerRequested, Sensitivity.Destructive, Permission.CommandRequestSensitive, 7 * Day, 7 * Day),
     }.ToDictionary(x => x.Type);
 
-    public static int ApprovalsRequired(Sensitivity s) => s == Sensitivity.Sensitive ? 1 : 0;
-
-    public static bool IsWipe(string type) => type.StartsWith("wipe", StringComparison.Ordinal);
+    public static int ApprovalsRequired(Sensitivity s) => s switch { Sensitivity.Standard => 0, Sensitivity.Sensitive => 1, _ => 2 };
 }
 
 /// <summary>

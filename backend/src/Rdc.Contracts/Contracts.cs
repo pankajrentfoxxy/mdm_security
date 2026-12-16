@@ -222,9 +222,11 @@ public sealed record ApprovalDto(Guid ApproverId, string Decision, string? Comme
 
 public sealed record CommandDetailDto(CommandDto Command, string DevicePresence, DateTimeOffset? DeviceLastSeenAt, string DeviceAssetId,
     IReadOnlyList<CommandTransitionDto> Transitions, IReadOnlyList<ApprovalDto> Approvals,
-    System.Text.Json.Nodes.JsonObject? Receipt, System.Text.Json.Nodes.JsonObject? Result, NoticeDto? Notice);
+    System.Text.Json.Nodes.JsonObject? Receipt, System.Text.Json.Nodes.JsonObject? Result, NoticeDto? Notice,
+    WipeDto? Wipe = null);
 
-public sealed record ApprovalRequest(string Decision, string? Comment);
+/// <summary>confirm_asset_id: required to approve a wipe, ignored otherwise.</summary>
+public sealed record ApprovalRequest(string Decision, string? Comment, string? ConfirmAssetId = null);
 
 public sealed record CancelCommandRequest(string Reason);
 
@@ -334,6 +336,16 @@ public sealed record SupportGrantDto(Guid Id, Guid TenantId, string? TenantName,
 public sealed record LostModeDto(Guid Id, string Category, string Reason, string State, string CommandState, Guid RequestedBy, DateTimeOffset CreatedAt,
     DateTimeOffset? AppliedAt, DateTimeOffset? EndedAt, string? EndedBy, string? LocationStatus, DateTimeOffset? LocationStatusAt);
 public sealed record LocationSampleDto(Guid Id, Guid LostModeId, double Latitude, double Longitude, int AccuracyM, DateTimeOffset CapturedAt, DateTimeOffset ReceivedAt);
+
+// ---------- Remote wipe (ADR-0026) ----------
+
+/// <summary>state: pending | sent (accepted, no result) | started (signed by the device, not proof) | verified | not_applied.
+/// still_reporting: the same installation reported long after the start, so it was not erased.</summary>
+public sealed record WipeDto(Guid Id, string Purpose, string State, string CommandState, string Reason, string LegalReference, string? SafeguardOverride,
+    Guid RequestedBy, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, bool StillReporting, DateTimeOffset? VerifiedAt, Guid? VerifiedBy,
+    string? VerificationMethod, string? EvidenceRef);
+/// <summary>method: technician_inspection | autopilot_setup_screen.</summary>
+public sealed record VerifyWipeRequest(string Method, string EvidenceRef);
 
 // ---------- Installed software (ADR-0025) ----------
 

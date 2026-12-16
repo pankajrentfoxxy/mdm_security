@@ -86,6 +86,9 @@ internal sealed partial class CommandWorker(AgentSettings settings, SessionBridg
                 return await lostMode.OffAsync(ct);
             case "locate_now":
                 return await lostMode.LocateAsync(api, ct);
+            case var t when WipeRunner.IsType(t):
+                return await WipeRunner.RunAsync(c.Payload, settings.MachineScope && WindowsReset.IsLocalSystem(), Collectors.Identity().Serial,
+                    (text, support, vendor, token) => session.ShowNoticeAsync(c.CommandId, text, support, vendor, token), WindowsReset.EraseThisLaptop, clock, ct);
             case "rotate_certificate":
                 // ponytail: may race the heartbeat worker's own renewal; the backend supersedes the older certificate either way.
                 LogRotated(log, await AgentWorker.RenewAsync(settings, api, state, ct));

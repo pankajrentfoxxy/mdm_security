@@ -27,6 +27,7 @@ RDC is an asset-protection and IT-security tool for company-owned rental laptops
 | Device unlock key K_dev (M3) | Backend derives, agent keeps (DPAPI) | Checking offline unlock codes | Secret per device | Derived, not stored on the server; on the device until uninstall |
 | Precise location: latitude, longitude, accuracy, time (ADR-0025) | Agent, **only in Lost mode**: reported lost or stolen, approved by a second person, banner on screen | Finding a lost or stolen laptop | **Yes** (may show where a person is) | 90 days; every view audited; off unless the tenant switches it on |
 | Installed software: name, version, publisher, for programs installed for all users (ADR-0025) | Agent | Finding old or unwanted versions | Low | Latest list only; deleted when switched off or not renewed for 90 days; off by default |
+| Wipe records: purpose, legal reference, approvers, verification evidence reference (ADR-0026) | Backend | Proof that a wipe was lawful and done | Staff ids; the reference may point to a police or customer document (never stored here) | Same as commands |
 | Alert recipients: email addresses and webhook addresses (ADR-0025) | Tenant admin | Sending alerts | Business contact | Until removed on request; the message names the device and alert type only |
 | Audit events | Backend | Accountability, dispute evidence | May contain staff identifiers | ≥ 3 years, immutable |
 

@@ -60,6 +60,7 @@ services:
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__From: ${SMTP_FROM:-}
       Wipe__AllowedSerials: ${WIPE_ALLOWED_SERIALS:-}   # ADR-0026: only these laptops can be wiped; empty = none
+      Wipe__ConsolePermits: "true"   # ADR-0026: a Security Approver may allow a test laptop in the console. Not in production before legal sign-off
       DeviceCa__DevBootstrap: "true"   # staging only: server-generated test CA, labelled DEV (ADR-0024)
     volumes:
       - keys:/app/.local

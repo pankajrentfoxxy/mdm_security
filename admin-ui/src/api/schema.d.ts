@@ -5053,6 +5053,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices/{id}/wipe-permit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this laptop may be wiped at all. Every wipe still needs its request and two approvers. */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipePermitDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        /** Allow wipe for one laptop for 7 days, or stop allowing it. Stopping also stops a wipe that the laptop has not picked up yet. */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetWipePermitRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WipePermitDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/notice-templates": {
         parameters: {
             query?: never;
@@ -8009,6 +8109,11 @@ export interface components {
             status: string;
             reason: string;
         };
+        SetWipePermitRequest: {
+            allowed: boolean;
+            confirm_asset_id: null | string;
+            reason: string;
+        };
         SetupRequest: {
             setup_token: string;
             password: string;
@@ -8227,6 +8332,17 @@ export interface components {
             verified_by: null | string;
             verification_method: null | string;
             evidence_ref: null | string;
+        };
+        WipePermitDto: {
+            allowed: boolean;
+            by_operator: boolean;
+            can_change: boolean;
+            /** Format: uuid */
+            allowed_by: null | string;
+            /** Format: date-time */
+            allowed_at: null | string;
+            /** Format: date-time */
+            expires_at: null | string;
         };
     };
     responses: never;

@@ -729,6 +729,46 @@ namespace Rdc.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Rdc.Modules.Commands.WipePermit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AllowedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("allowed_at");
+
+                    b.Property<Guid>("AllowedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("allowed_by");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid>("EnrollmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("enrollment_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wipe_permits");
+
+                    b.HasIndex(new[] { "TenantId", "DeviceId" }, "ix_wipe_permits_device_id")
+                        .IsUnique()
+                        .HasDatabaseName("ix_wipe_permits_device_id");
+
+                    b.ToTable("wipe_permits", (string)null);
+                });
+
             modelBuilder.Entity("Rdc.Modules.Devices.AgentRelease", b =>
                 {
                     b.Property<Guid>("Id")

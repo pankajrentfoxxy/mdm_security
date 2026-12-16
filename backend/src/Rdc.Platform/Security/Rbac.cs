@@ -47,6 +47,8 @@ public enum Permission
     SecretEscrowRead,
     /// <summary>ADR-0025: see where a device in Lost mode was. Security roles only; every view is audited.</summary>
     LocationRead,
+    /// <summary>ADR-0026: allow remote wipe for one laptop for a few days. Never enough by itself: a wipe needs a requester and two approvers.</summary>
+    WipePermit,
     // Platform (operator) permissions. Only roles held in the platform tenant carry them.
     PlatformTenantsRead,
     PlatformTenantsManage,
@@ -104,7 +106,7 @@ public static class Rbac
             Permission.PolicyRead, Permission.PolicyPublish, Permission.TemplatePublish, Permission.CustomerFlagsManage,
             Permission.ContractRead, Permission.RecoveryRead, Permission.SecurityEventRead, Permission.SecurityEventManage,
             Permission.AuditRead, Permission.DecommissionVerify, Permission.UnlockCodeIssue, Permission.RecoveryCodeIssue, Permission.SecretEscrowRead,
-            Permission.LocationRead,
+            Permission.LocationRead, Permission.WipePermit,
         ],
         [Role.TenantAdmin] =
         [

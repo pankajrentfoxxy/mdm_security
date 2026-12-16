@@ -201,12 +201,51 @@ const METHODS = [
   { value: 'physical_destruction', label: 'Physical destruction' },
 ];
 
+/** Hand a ready laptop to a customer. The customer's flags decide whether notices, lock and wipe are possible afterwards. */
+function Assign({ device, onClose, onDone }: { device: Schemas['DeviceDetailDto']; onClose: () => void; onDone: () => void }) {
+  const [customer, setCustomer] = useState<string | null>(null);
+  const [contract, setContract] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const customers = useQuery({ queryKey: ['customers'], queryFn: async () => (await api.GET('/v1/customers')).data! });
+  const contracts = useQuery({
+    queryKey: ['customers', customer, 'contracts'], enabled: !!customer,
+    queryFn: async () => (await api.GET('/v1/customers/{id}/contracts', { params: { path: { id: customer! } } })).data!,
+  });
+  const active = contracts.data?.filter((k) => k.status === 'active') ?? [];
+  const c = customers.data?.find((x) => x.id === customer);
+  const save = useMutation({
+    mutationFn: async () => (await api.POST('/v1/devices/{id}/assignments', { params: { path: { id: device.id } }, body: { contract_id: contract!, reason: reason.trim() } })).data!,
+    onSuccess: onDone,
+  });
+  const error = customers.error ?? contracts.error ?? save.error;
+  return (
+    <Modal opened onClose={onClose} title={`Assign to a customer: ${device.rentfoxxy_asset_id}`}>
+      <Stack>
+        <Select label="Customer" searchable required value={customer} onChange={(v) => { setCustomer(v); setContract(null); }} data={customers.data?.map((x) => ({ value: x.id, label: x.name })) ?? []} />
+        <Select label="Active contract" required value={contract} onChange={setContract} disabled={!customer} data={active.map((k) => ({ value: k.id, label: k.erp_contract_id }))}
+          error={contracts.data && active.length === 0 ? 'This customer has no active contract.' : undefined} />
+        {c && !(c.management_disclosed && c.lock_allowed) && (
+          <Alert color="yellow" title="Some actions will be refused for this customer">
+            {!c.management_disclosed && <Text size="sm">Management is not marked as disclosed: no Lost mode, and no wipe while it is assigned.</Text>}
+            {!c.lock_allowed && <Text size="sm">Lock is not allowed for this customer, unless the contract says otherwise.</Text>}
+            <Text size="sm">A Security Approver can change this under Customer flags.</Text>
+          </Alert>
+        )}
+        <Textarea label="Reason (at least 10 characters)" required value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
+        {error && <ErrorBox error={error} />}
+        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!contract || reason.trim().length < 10}>Assign</Button>
+      </Stack>
+    </Modal>
+  );
+}
+
 function Lifecycle({ device, perms }: { device: Schemas['DeviceDetailDto']; perms: Set<string> }) {
   const qc = useQueryClient();
   const id = device.id;
   const [action, setAction] = useState<'return' | 'reimage' | null>(null);
   const [decom, setDecom] = useState<{ reason: string; method: string | null; evidence: string } | null>(null);
   const [verify, setVerify] = useState<boolean | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const record = useQuery({
     queryKey: ['device', id, 'decommission'], retry: false,
     queryFn: async () => (await api.GET('/v1/devices/{id}/decommission', { params: { path: { id } } })).data ?? null,
@@ -238,12 +277,15 @@ function Lifecycle({ device, perms }: { device: Schemas['DeviceDetailDto']; perm
       <Title order={5} mb="xs">Lifecycle</Title>
       <Text size="sm" mb="xs">State: <b>{label(s)}</b></Text>
       <Group gap="xs">
+        {manage && s === 'qc_passed' && <Button size="xs" onClick={() => setAssigning(true)}>Assign to a customer…</Button>}
         {manage && s === 'dispatched' && <Button size="xs" variant="default" onClick={() => setAction('return')}>Record return</Button>}
         {manage && ['returned', 'in_stock', 'provisioning', 'qc_passed'].includes(s) && <Button size="xs" variant="default" onClick={() => setAction('reimage')}>Start reimage</Button>}
         {perms.has('decommission_request') && s !== 'dispatched' && s !== 'decommissioned' && r?.status !== 'pending' && (
           <Button size="xs" color="red" variant="light" onClick={() => setDecom({ reason: '', method: null, evidence: '' })}>Request decommission</Button>
         )}
       </Group>
+      {manage && ['in_stock', 'provisioning'].includes(s) && <Text size="xs" c="dimmed" mt="xs">To assign it to a customer, first finish it under Set up new devices (QC sign-off).</Text>}
+      {assigning && <Assign device={device} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); refresh(); }} />}
       {s === 'reimaging' && <Text size="xs" c="dimmed" mt="xs">The old certificate is revoked. Generate a new enrollment token to re-enroll after the reimage.</Text>}
       {r && (
         <Alert mt="sm" color={r.status === 'completed' ? 'gray' : r.status === 'pending' ? 'yellow' : 'blue'} title={`Decommission ${r.status}`}>

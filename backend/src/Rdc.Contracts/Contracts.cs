@@ -346,6 +346,10 @@ public sealed record WipeDto(Guid Id, string Purpose, string State, string Comma
     string? VerificationMethod, string? EvidenceRef);
 /// <summary>method: technician_inspection | autopilot_setup_screen.</summary>
 public sealed record VerifyWipeRequest(string Method, string EvidenceRef);
+/// <summary>allowed: this laptop may be wiped now. by_operator: the server's own list says so. can_change: the console may allow it.</summary>
+public sealed record WipePermitDto(bool Allowed, bool ByOperator, bool CanChange, Guid? AllowedBy, DateTimeOffset? AllowedAt, DateTimeOffset? ExpiresAt);
+/// <summary>confirm_asset_id: required to allow, ignored otherwise.</summary>
+public sealed record SetWipePermitRequest(bool Allowed, string? ConfirmAssetId, string Reason);
 
 // ---------- Installed software (ADR-0025) ----------
 

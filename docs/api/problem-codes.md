@@ -44,6 +44,7 @@ Command execution failure codes (`user_not_logged_on`, `session_already_locked`,
 | 422 | `policy_denied` | The command failed the policy check. It is recorded as REJECTED; `detail` names the reason (see failure-codes.md) |
 | 400 | `asset_id_mismatch` | Wipe request or approval without the correct typed asset ID (ADR-0026) |
 | 400 | `evidence_required` / `invalid_method` | Wipe verification without usable evidence |
+| 409 | `wipe_permits_disabled` | This server does not let the console allow a wipe (`Wipe:ConsolePermits`) |
 | 409 | `not_verifiable` / `device_still_reporting` | The wipe did not start, or the laptop kept reporting and was not erased |
 
 ## Added in Phase 3

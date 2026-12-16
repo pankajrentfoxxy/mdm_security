@@ -29,10 +29,15 @@ A database trigger enforces the two approvers as well.
 | `wipe_customer_requested` | On an active rental that discloses management | Final message on screen, then 5 minutes |
 
 **Allow-list.** `Wipe:AllowedSerials` on the server lists the serial numbers that may be wiped. Empty (the default) means none; `*` means all and is
-set only after legal sign-off. It is not editable in the console.
+set only after legal sign-off.
+
+**Allow wipe in the console** (added 2026-12-16 at the product owner's request, so the test lab does not need server access). Where the operator sets
+`Wipe:ConsolePermits=true`, a Security Approver can allow one laptop on its device page: fresh MFA sign-in, typed asset ID, reason, audited. It lasts
+7 days and only for the current enrollment. It approves nothing: the request and the two approvals stay. Default off; staging has it on. Production
+keeps it off until legal sign-off.
 
 **Checked again at delivery.** A wipe may wait up to 30 days for an offline laptop. When the laptop picks it up, the server repeats every check. If the
-laptop was returned, dispatched, enrolled again or removed from the allow-list, the wipe is cancelled and the agent is told not to run it. Turning
+laptop was returned, dispatched, enrolled again or is no longer allowed, the wipe is cancelled and the agent is told not to run it. Turning
 off Lost mode cancels a waiting `wipe_stolen`.
 
 **The laptop checks too.** The agent refuses unless it is the installed LocalSystem service and the serial number in the signed order is its own.

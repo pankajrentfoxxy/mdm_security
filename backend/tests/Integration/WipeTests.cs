@@ -152,6 +152,57 @@ public sealed class WipeTests(RdcFixture f) : PipelineTestBase(f)
         Assert.Equal(HttpStatusCode.Conflict, (await stolen.Agent.PostAsJsonAsync($"/v1/agents/commands/{c.Id}/receipt", Receipt(c.Id, stolen))).StatusCode);
     }
 
+    [Fact]
+    public async Task A_security_approver_can_allow_one_laptop_in_the_console_and_take_it_back()
+    {
+        await using var host = F.Factory.WithWebHostBuilder(w => { w.UseSetting("Wipe:AllowedSerials", ""); w.UseSetting("Wipe:ConsolePermits", "true"); });
+        await using var strict = F.Factory.WithWebHostBuilder(w => w.UseSetting("Wipe:AllowedSerials", "")); // the default: the operator's list only
+        async Task<HttpClient> As(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> on, params Role[] roles)
+        {
+            var sub = RdcFixture.NewSub();
+            await F.SeedUserAsync(sub, roles);
+            var c = on.CreateDefaultClient(new AutoIdempotencyKey());
+            c.DefaultRequestHeaders.Authorization = new("Bearer", RdcFixture.Token(sub));
+            return c;
+        }
+        var security = await As(host, Role.SecurityAdmin);
+        var approver = await As(host, Role.SecurityApprover);
+        var d = await DeviceAsync(security, (await EnrolledAsync()).Id);
+        var other = await DeviceAsync(security, (await EnrolledAsync()).Id);
+        Task<HttpResponseMessage> Put(HttpClient c, bool allowed, string? assetId) =>
+            c.PutAsJsonAsync($"/v1/devices/{d.Id}/wipe-permit", new SetWipePermitRequest(allowed, assetId, "spare laptop in the test lab"), Json);
+        async Task Refused(HttpClient c, DeviceDetailDto on) => Assert.Contains("wipe_not_enabled", await (await WipeAsync(c, on, Return)).Content.ReadAsStringAsync());
+
+        await Refused(security, d);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Put(security, true, d.RentfoxxyAssetId)).StatusCode); // the requester's role cannot allow it
+        Assert.Equal("asset_id_mismatch", await Code(await Put(approver, true, other.RentfoxxyAssetId)));
+        Assert.Equal("wipe_permits_disabled", await Code(await Put(await As(strict, Role.SecurityApprover), true, d.RentfoxxyAssetId)));
+
+        var p = await Ok<WipePermitDto>(await Put(approver, true, d.RentfoxxyAssetId));
+        Assert.True(p is { Allowed: true, ByOperator: false, CanChange: true });
+        Assert.InRange(p.ExpiresAt!.Value, DateTimeOffset.UtcNow.AddDays(6.9), DateTimeOffset.UtcNow.AddDays(7.1));
+        await Refused(security, other);                              // this laptop only
+        await Refused(await As(strict, Role.SecurityAdmin), d);      // ignored where the operator has not turned the option on
+        var c = await Ok<CommandDto>(await WipeAsync(security, d, Return));
+        Assert.Equal("awaiting_approval", c.State);                  // allowing is not approving
+
+        // Taken back while it waits: the last approval does not send it.
+        Assert.False((await Ok<WipePermitDto>(await Put(approver, false, null))).Allowed);
+        await Ok<CommandDto>(await ApproveAsync(approver, c.Id, d.RentfoxxyAssetId));
+        await ApproveAsync(await As(host, Role.SecurityApprover), c.Id, d.RentfoxxyAssetId);
+        Assert.Equal(("rejected", "wipe_not_enabled"), await StateAsync(security, c.Id));
+
+        // It runs out by itself, and does not carry over to a new enrollment.
+        Assert.True((await Ok<WipePermitDto>(await Put(approver, true, d.RentfoxxyAssetId))).Allowed);
+        await SqlAsync("UPDATE wipe_permits SET enrollment_id = gen_random_uuid() WHERE device_id = @d", ("d", d.Id));
+        await Refused(security, d);
+        Assert.True((await Ok<WipePermitDto>(await Put(approver, true, d.RentfoxxyAssetId))).Allowed);
+        await SqlAsync("UPDATE wipe_permits SET expires_at = now() WHERE device_id = @d", ("d", d.Id));
+        await Refused(security, d);
+        Assert.Equal(1, await ScalarAsync("SELECT count(*) FROM wipe_permits WHERE device_id = @d", ("d", d.Id)));
+        Assert.Equal(3, await ScalarAsync("SELECT count(*) FROM audit_events WHERE action = 'wipe.allowed' AND target_id = @d", ("d", d.Id.ToString())));
+    }
+
     private static async Task<(string State, string? Code)> StateAsync(HttpClient c, Guid id)
     {
         var x = (await Ok<CommandDetailDto>(await c.GetAsync($"/v1/commands/{id}"))).Command;

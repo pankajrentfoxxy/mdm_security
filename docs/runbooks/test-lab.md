@@ -43,14 +43,17 @@ Stop at the first **blocker** row that fails, and fix it before going on.
 | 10 | Remote wipe | 5 | below | All rows | Yes |
 
 ## Remote wipe
-Nothing can be wiped until the server lists the serial number. On the server, in `/opt/devisafe/.env`:
-`WIPE_ALLOWED_SERIALS=SERIAL1,SERIAL2,SERIAL3`, then `docker compose up -d api`. **List only group 5. Never use `*` here.**
+Nothing can be wiped until a Security Approver allows that one laptop: device page → **Lock and recovery → Remote wipe → Allow wipe…**. It switches
+off by itself after 7 days. **Allow only group 5.**
+
+To assign a laptop: **Set up new devices** (test notice, QC sign-off), then device page → **Lifecycle → Assign to a customer…**. The customer needs
+*Management disclosed* and *Lock allowed* (Policies and notices → Customer flags).
 
 Put a few dummy files on each laptop, plug it in, and photograph the screen at each step.
 
 | # | Step | Expected |
 |---|---|---|
-| 1 | Request a wipe for a laptop **not** in the list | Refused: not enabled for this laptop |
+| 1 | Request a wipe for a laptop where wipe is **not** allowed | No *Request wipe* button; the page says wipe is off |
 | 2 | Laptop W1 (in stock). A requests *Returned laptop*, typing a wrong asset ID first | The button stays off until it matches |
 | 3 | A tries to approve | Not possible |
 | 4 | B approves. Wait 5 minutes | Nothing happens on W1; the console waits for a second approver |
@@ -61,7 +64,7 @@ Put a few dummy files on each laptop, plug it in, and photograph the screen at e
 | 9 | W2: dispatch it to a test customer whose contract discloses management. A requests *The customer asked for it*; B and C approve while someone is signed in | Message on screen; the wipe starts 5 minutes later |
 | 10 | W3: dispatched, switched **off**. A requests *Stolen laptop* with an override; B and C approve. Mark W3 as returned in the console, then switch it on | **Not** wiped. Console: cancelled, the device changed hands |
 | 11 | W3: dispatch again, repeat the request, switch it on, and pull the plug once during the reset | The reset continues by itself after power returns |
-| 12 | Empty `WIPE_ALLOWED_SERIALS` and restart the API | No laptop can be wiped |
+| 12 | Request a wipe, then choose *Stop allowing wipe* before the second approval | The second approval does not send it: rejected, `wipe_not_enabled` |
 
 If step 5 answers *failed: wipe_not_supported*, record the detail shown in the console (the Windows edition or a WMI code) and stop.
 

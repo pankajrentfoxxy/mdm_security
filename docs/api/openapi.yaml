@@ -2948,6 +2948,73 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+  '/v1/devices/{id}/wipe-permit':
+    get:
+      tags:
+        - Remote wipe
+      summary: Whether this laptop may be wiped at all. Every wipe still needs its request and two approvers.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipePermitDto'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+    put:
+      tags:
+        - Remote wipe
+      summary: 'Allow wipe for one laptop for 7 days, or stop allowing it. Stopping also stops a wipe that the laptop has not picked up yet.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetWipePermitRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WipePermitDto'
+        '400':
+          description: Bad Request
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Not Found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: Conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
   /v1/notice-templates:
     get:
       tags:
@@ -6968,6 +7035,21 @@ components:
           type: string
         reason:
           type: string
+    SetWipePermitRequest:
+      required:
+        - allowed
+        - confirm_asset_id
+        - reason
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        confirm_asset_id:
+          type:
+            - 'null'
+            - string
+        reason:
+          type: string
     SetupRequest:
       required:
         - setup_token
@@ -7559,6 +7641,37 @@ components:
           type:
             - 'null'
             - string
+    WipePermitDto:
+      required:
+        - allowed
+        - by_operator
+        - can_change
+        - allowed_by
+        - allowed_at
+        - expires_at
+      type: object
+      properties:
+        allowed:
+          type: boolean
+        by_operator:
+          type: boolean
+        can_change:
+          type: boolean
+        allowed_by:
+          type:
+            - 'null'
+            - string
+          format: uuid
+        allowed_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
+        expires_at:
+          type:
+            - 'null'
+            - string
+          format: date-time
 tags:
   - name: Identity
   - name: Platform

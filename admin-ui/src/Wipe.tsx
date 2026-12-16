@@ -38,10 +38,56 @@ export function WipeSummary({ wipe }: { wipe: Wipe }) {
   );
 }
 
+/** The safety switch in front of every wipe: off unless a Security Approver allows this one laptop, for 7 days. */
+function WipePermit({ device, permit, canSet }: { device: Schemas['DeviceDetailDto']; permit: Schemas['WipePermitDto']; canSet: boolean }) {
+  const id = device.id;
+  const qc = useQueryClient();
+  const [turn, setTurn] = useState<'on' | 'off' | null>(null);
+  const [assetId, setAssetId] = useState('');
+  const [reason, setReason] = useState('');
+  const close = () => { setTurn(null); setAssetId(''); setReason(''); save.reset(); };
+  const save = useMutation({
+    mutationFn: async () => (await api.PUT('/v1/devices/{id}/wipe-permit', {
+      params: { path: { id } }, body: { allowed: turn === 'on', confirm_asset_id: turn === 'on' ? assetId.trim() : null, reason: reason.trim() },
+    })).data!,
+    onSuccess: () => { close(); void qc.invalidateQueries({ queryKey: ['wipe-permit', id] }); },
+  });
+  const on = permit.allowed;
+  return (
+    <Alert color={on ? 'orange' : 'gray'} mb="md" title={on ? 'Wipe is allowed for this laptop' : 'Wipe is off for this laptop'}>
+      <Stack gap="xs" align="flex-start">
+        <Text size="sm">
+          {permit.by_operator ? 'The server operator has allowed it.'
+            : on ? `Until ${formatIst(permit.expires_at)}, then it switches off by itself. Each wipe still needs a request and two approvals.`
+            : permit.can_change ? 'It cannot be erased until a Security Approver allows it here. Only allow a laptop you are ready to lose.'
+            : 'Only the server operator can allow it.'}
+        </Text>
+        {canSet && permit.can_change && !permit.by_operator && (
+          <Button size="xs" variant="light" color={on ? 'gray' : 'orange'} onClick={() => setTurn(on ? 'off' : 'on')}>{on ? 'Stop allowing wipe…' : 'Allow wipe…'}</Button>
+        )}
+      </Stack>
+      <Modal opened={!!turn} onClose={close} title={`${turn === 'off' ? 'Stop allowing' : 'Allow'} wipe: ${device.rentfoxxy_asset_id}`}>
+        <Stack>
+          <Text size="sm">{turn === 'off' ? 'A wipe the laptop has not picked up yet will not run.' : 'This erases nothing by itself. For 7 days, a Security Admin can request a wipe, and two Security Approvers can approve it.'}</Text>
+          {turn === 'on' && <TextInput label={`Type the asset ID, ${device.rentfoxxy_asset_id}, to confirm`} value={assetId} onChange={(e) => setAssetId(e.currentTarget.value)} autoComplete="off" required />}
+          <Textarea label="Reason (recorded in the audit log)" description="At least 10 characters." value={reason} onChange={(e) => setReason(e.currentTarget.value)} maxLength={500} autosize minRows={2} required />
+          {save.error && <StepUpHint error={save.error} />}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={close}>Cancel</Button>
+            <Button color={turn === 'off' ? 'ds' : 'orange'} onClick={() => save.mutate()} loading={save.isPending}
+              disabled={reason.trim().length < 10 || (turn === 'on' && assetId.trim() !== device.rentfoxxy_asset_id)}>{turn === 'off' ? 'Stop allowing' : 'Allow wipe'}</Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Alert>
+  );
+}
+
 export function WipePanel({ device, perms, meId }: { device: Schemas['DeviceDetailDto']; perms: Set<string>; meId?: string }) {
   const id = device.id;
   const qc = useQueryClient();
   const wipes = useQuery({ queryKey: ['wipes', id], refetchInterval: 30_000, queryFn: async () => (await api.GET('/v1/devices/{id}/wipes', { params: { path: { id } } })).data! });
+  const permit = useQuery({ queryKey: ['wipe-permit', id], refetchInterval: 30_000, queryFn: async () => (await api.GET('/v1/devices/{id}/wipe-permit', { params: { path: { id } } })).data! });
   const [asking, setAsking] = useState(false);
   const [purpose, setPurpose] = useState<string | null>(null);
   const [legal, setLegal] = useState('');
@@ -74,8 +120,10 @@ export function WipePanel({ device, perms, meId }: { device: Schemas['DeviceDeta
 
   return (
     <Section title="Remote wipe" description="Erases Windows and everything on the laptop. It cannot be undone or stopped once the laptop has received it."
-      actions={perms.has('command_request_sensitive') && !open && <Button variant="light" color="red" leftSection={<IconEraser size={16} />} onClick={() => setAsking(true)}>Request wipe…</Button>}>
+      actions={perms.has('command_request_sensitive') && !open && permit.data?.allowed && <Button variant="light" color="red" leftSection={<IconEraser size={16} />} onClick={() => setAsking(true)}>Request wipe…</Button>}>
       {wipes.error && <ErrorBox error={wipes.error} />}
+      {permit.error && <ErrorBox error={permit.error} />}
+      {permit.data && <WipePermit device={device} permit={permit.data} canSet={perms.has('wipe_permit')} />}
       {wipes.data?.length === 0 && <EmptyState icon={IconEraser} title="No wipe has been requested">Two Security Approvers other than the requester must agree to each one.</EmptyState>}
       {!!wipes.data?.length && (
         <Table.ScrollContainer minWidth={700}>

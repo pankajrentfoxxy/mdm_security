@@ -17,7 +17,7 @@ public sealed class WipeTests
     {
         var device = new DeviceRef(Guid.NewGuid(), "RF-1", "SN-1", "Dell", "Latitude", "in_stock", Guid.NewGuid());
         var c = new Command { Type = Wipes.Return, Payload = "{}", Reason = "erase before next rental", Nonce = "n" };
-        var denied = await Wipes.CheckAsync(null!, c, device, null, null, allowed, TimeProvider.System, TestContext.Current.CancellationToken);
+        var denied = await Wipes.CheckAsync(null!, c, device, null, null, allowed, false, TimeProvider.System, TestContext.Current.CancellationToken);
         Assert.Equal(passesGate ? "plan_does_not_include_recover" : "wipe_not_enabled", denied!.Value.Code);
     }
 

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Microsoft.Extensions.Configuration;
 using Rdc.Contracts;
 using Rdc.Platform;
 using Rdc.Platform.Db;
@@ -52,8 +53,46 @@ internal sealed class WipeConfig : IEntityTypeConfiguration<Wipe>
     }
 }
 
+/// <summary>One laptop a Security Approver has allowed to be wiped, for a few days and for one enrollment only (ADR-0026). One row per device.</summary>
+internal sealed class WipePermit
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid DeviceId { get; set; }
+    public Guid EnrollmentId { get; set; }
+    public Guid AllowedBy { get; set; }
+    public DateTimeOffset AllowedAt { get; set; }
+    /// <summary>Switching it off sets this to now.</summary>
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+internal sealed class WipePermitConfig : IEntityTypeConfiguration<WipePermit>
+{
+    public void Configure(EntityTypeBuilder<WipePermit> b)
+    {
+        b.ToTable("wipe_permits");
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.HasIndex(x => x.DeviceId).IsUnique();
+    }
+}
+
 internal static class Wipes
 {
+    /// <summary>A forgotten switch must not stay on. Long enough for Lost mode's 72 hours plus the approvals.</summary>
+    public static readonly TimeSpan PermitLasts = TimeSpan.FromDays(7);
+
+    /// <summary>Named by the server operator, or "*" (only after legal sign-off).</summary>
+    public static bool Listed(string? allowedSerials, string serial)
+    {
+        var allowed = (allowedSerials ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return allowed.Contains("*") || allowed.Contains(serial, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static async Task<WipePermit?> PermitAsync(RdcDbContext db, DeviceRef d, TimeProvider clock, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return await db.Set<WipePermit>().AsNoTracking().FirstOrDefaultAsync(p => p.DeviceId == d.Id && p.EnrollmentId == d.CurrentEnrollmentId && p.ExpiresAt > now, ct);
+    }
+
     public const string Return = "wipe_return_sanitisation", Stolen = "wipe_stolen", CustomerRequested = "wipe_customer_requested";
 
     /// <summary>Customer data safeguard: Lost mode runs this long before a stolen laptop is erased, unless the approvers accept an override.</summary>
@@ -109,12 +148,11 @@ internal static class Wipes
 
     /// <summary>Runs at request, at the last approval, and once more when the laptop picks the order up.</summary>
     public static async Task<(string Code, string Detail)?> CheckAsync(RdcDbContext db, Command c, DeviceRef d, ContractTerms? terms, TenantInfo? tenant,
-        string? allowedSerials, TimeProvider clock, CancellationToken ct)
+        string? allowedSerials, bool consolePermits, TimeProvider clock, CancellationToken ct)
     {
-        // Off unless the operator lists serial numbers (or "*", after legal sign-off). Nothing in the console can change this.
-        var allowed = (allowedSerials ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (!allowed.Contains("*") && !allowed.Contains(d.SerialNumber, StringComparer.OrdinalIgnoreCase))
-            return ("wipe_not_enabled", "Remote wipe is not enabled for this laptop on this server.");
+        // Off unless the operator lists the serial number, or (where the operator allows that) a Security Approver switched it on for this laptop.
+        if (!Listed(allowedSerials, d.SerialNumber) && !(consolePermits && await PermitAsync(db, d, clock, ct) is not null))
+            return ("wipe_not_enabled", "Remote wipe is not allowed for this laptop. A Security Approver can allow it on the device page.");
         if (tenant is not { IsActive: true } || !Plans.Includes(tenant.Plan, Plans.Recover)) return ("plan_does_not_include_recover", "Remote wipe needs the Recover plan.");
         if (d.CurrentEnrollmentId is null) return ("device_not_enrolled", "The device has no active enrollment.");
         var w = await db.Set<Wipe>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == c.Id, ct);
@@ -150,6 +188,54 @@ internal static class WipeEndpoints
         g.MapPost("/{wipeId:guid}/verify", Verify).Produces<WipeDto>().ProducesProblem(400).ProducesProblem(403).ProducesProblem(404).ProducesProblem(409)
             .RequirePermission(Permission.DecommissionVerify).RequireStepUp()
             .WithSummary("Record independent evidence that the laptop was erased. Not by the requester.");
+
+        var p = app.MapGroup("/v1/devices/{id:guid}/wipe-permit").WithTags("Remote wipe");
+        p.MapGet("", Permit).Produces<WipePermitDto>().ProducesProblem(404).RequirePermission(Permission.DeviceRead)
+            .WithSummary("Whether this laptop may be wiped at all. Every wipe still needs its request and two approvers.");
+        p.MapPut("", SetPermit).Produces<WipePermitDto>().ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
+            .RequirePermission(Permission.WipePermit).RequireStepUp()
+            .WithSummary("Allow wipe for one laptop for 7 days, or stop allowing it. Stopping also stops a wipe that the laptop has not picked up yet.");
+    }
+
+    private static bool ConsolePermits(IConfiguration config) => config.GetValue("Wipe:ConsolePermits", false);
+
+    private static async Task<WipePermitDto> PermitDtoAsync(RdcDbContext db, DeviceRef d, IConfiguration config, TimeProvider clock, CancellationToken ct)
+    {
+        var console = ConsolePermits(config);
+        var listed = Wipes.Listed(config["Wipe:AllowedSerials"], d.SerialNumber);
+        var p = console ? await Wipes.PermitAsync(db, d, clock, ct) : null;
+        return new(listed || p is not null, listed, console, p?.AllowedBy, p?.AllowedAt, p?.ExpiresAt);
+    }
+
+    private static async Task<IResult> Permit(Guid id, RdcDbContext db, IDeviceRegistry devices, IConfiguration config, TimeProvider clock, CancellationToken ct) =>
+        await devices.FindAsync(id, ct) is { } d ? TypedResults.Ok(await PermitDtoAsync(db, d, config, clock, ct)) : Problems.Of(404, "device_not_found");
+
+    private static async Task<IResult> SetPermit(Guid id, SetWipePermitRequest req, RdcDbContext db, IDeviceRegistry devices, IAuditLog audit, ActorContext actor,
+        IConfiguration config, TimeProvider clock, CancellationToken ct)
+    {
+        if (req.Reason?.Trim() is not { Length: >= 10 and <= 500 } reason) return Problems.Of(400, "reason_required", "Give a reason of 10–500 characters.");
+        if (await devices.FindAsync(id, ct) is not { } d) return Problems.Of(404, "device_not_found");
+        if (req.Allowed)
+        {
+            if (!ConsolePermits(config)) return Problems.Of(409, "wipe_permits_disabled", "On this server only the operator can allow a wipe.");
+            if (req.ConfirmAssetId?.Trim() != d.AssetId) return Problems.Of(400, "asset_id_mismatch", "The typed asset ID is not the asset ID of this device.");
+            if (d.CurrentEnrollmentId is null) return Problems.Of(409, "device_not_enrolled", "The device has no active enrollment.");
+        }
+        var now = clock.GetUtcNow();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtext({"wipe_permit:" + id}))", ct); // one row per device, also for two clicks at once
+        var p = await db.Set<WipePermit>().FirstOrDefaultAsync(x => x.DeviceId == id, ct);
+        if (req.Allowed)
+        {
+            if (p is null) db.Set<WipePermit>().Add(p = new WipePermit { DeviceId = id });
+            (p.EnrollmentId, p.AllowedBy, p.AllowedAt, p.ExpiresAt) = (d.CurrentEnrollmentId!.Value, actor.UserId!.Value, now, now + Wipes.PermitLasts);
+        }
+        else if (p is not null && p.ExpiresAt > now) p.ExpiresAt = now;
+        await db.SaveChangesAsync(ct);
+        await audit.AppendAsync(new AuditEntry(req.Allowed ? "wipe.allowed" : "wipe.disallowed", "device", id.ToString(),
+            After: new JsonObject { ["expires_at"] = p?.ExpiresAt.ToString("O") }, Reason: reason), ct);
+        await tx.CommitAsync(ct);
+        return TypedResults.Ok(await PermitDtoAsync(db, d, config, clock, ct));
     }
 
     private static async Task<IResult> List(Guid id, RdcDbContext db, IDeviceRegistry devices, CancellationToken ct)

@@ -14,6 +14,11 @@ The one plan to follow before documentation and legal. It says which laptop does
 8. **A laptop that already has the agent** keeps its enrollment. Upgrade it in admin PowerShell, without a token:
    `msiexec /i rdc-agent.msi AGENT_ENDPOINT=https://devisafe.devicesure.in:8443/ /qn /l*v devisafe-upgrade.log` (add `LOCKPROVIDER=1` if it was
    installed with it). The device page then shows agent 0.1.0. An older agent refuses Lost mode and wipe.
+9. **The agent was uninstalled.** An uninstall keeps the laptop's identity in `C:\ProgramData\RentFoxxy\RDC`.
+   - *Same laptop, carry on:* install without a token, as in row 8.
+   - *Start again from zero:* device page → Lifecycle → **Record return**, then **Start reimage**. On the laptop, with the agent uninstalled, admin
+     PowerShell: `Remove-Item -Recurse -Force C:\ProgramData\RentFoxxy\RDC` (otherwise the old, revoked identity is used and the token is ignored).
+     Then **Set up new devices**, a new token, and install with it.
 
 ## Groups
 Spread Dell, HP and Lenovo over every group.

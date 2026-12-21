@@ -1,0 +1,45 @@
+# Throwaway branch only (update-rollback-test.md): never merge. Builds B (good), C (broken), D (good) for the lab update test.
+name: agent-test-builds
+on:
+  push:
+    branches: [test/agent-update-builds]
+permissions:
+  contents: read
+jobs:
+  msi:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - { version: 0.1.1, name: B-good }
+          - { version: 0.1.2, name: C-broken, broken: true }
+          - { version: 0.1.3, name: D-good }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: global.json }
+      - name: Break this build on purpose (service runs, never reaches the server)
+        if: matrix.broken
+        shell: pwsh
+        run: |
+          $f = 'agent/src/Rdc.Agent.Service/AgentSettings.cs'
+          $old = 'k.GetValue("AgentEndpoint") as string ?? throw new InvalidOperationException("AgentEndpoint is not set")'
+          $src = Get-Content $f -Raw
+          if (-not $src.Contains($old)) { throw 'patch target moved' }
+          Set-Content $f ($src.Replace($old, '"https://devisafe-broken-test.invalid:8443/"')) -NoNewline
+      - name: Publish agent (self-contained)
+        run: |
+          dotnet publish agent/src/Rdc.Agent.Service -c Release -o agent/artifacts/publish/RdcAgent -p:Version=${{ matrix.version }}
+          dotnet publish agent/src/Rdc.Agent.SessionHost -c Release -o agent/artifacts/publish/RdcAgent -p:Version=${{ matrix.version }}
+          dotnet publish agent/src/Rdc.Agent.Updater -c Release -o agent/artifacts/publish/RdcAgent -p:Version=${{ matrix.version }}
+      - name: Build Vendor Lock credential provider
+        shell: cmd
+        run: |
+          call agent\credprov\build.cmd || exit /b 1
+          copy /y agent\credprov\out\RdcCredentialProvider.dll agent\artifacts\publish\RdcAgent\
+      - name: Build MSI
+        run: dotnet build agent/installer/Rdc.Agent.Installer.wixproj -c Release -p:ProductVersion=${{ matrix.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rdc-agent-${{ matrix.version }}-${{ matrix.name }}
+          path: agent/installer/bin/x64/Release/rdc-agent.msi
